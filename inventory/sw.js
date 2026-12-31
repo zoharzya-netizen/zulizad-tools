@@ -1,4 +1,4 @@
-const CACHE = 'zulizad-inv-v3';
+const CACHE = 'zulizad-inv-v4';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './icon.svg', './icon-192.png', './icon-512.png', './manifest.json'];
 const CDN_HOSTS = ['unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
