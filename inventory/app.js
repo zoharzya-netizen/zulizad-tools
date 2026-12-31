@@ -5,7 +5,138 @@
   const STORAGE_KEY = 'zulizad_inventory_v2';
   const DRAFT_KEY = 'zulizad_rec_draft_v2';
   const OLD_STORAGE_KEY = 'zulizad_inventory_v1';
+  const CLOUD_API = 'https://zulizad-inventory-api.najmi-voice-worker.workers.dev';
+  const CLOUD_KEY_STORE = 'zulizad_cloud_key_v1';
+  const CLOUD_SYNC_STORE = 'zulizad_cloud_sync_at_v1';
   const VAT_RATE = 0.18;
+
+  function readCloudKey() {
+    const pick = (str) => {
+      if (!str) return '';
+      const m = str.match(/(?:^|[#?&])k=([^&#]+)/);
+      return m ? decodeURIComponent(m[1]).trim() : '';
+    };
+    const fromUrl = pick(location.hash) || pick(location.search);
+    if (fromUrl) {
+      try { localStorage.setItem(CLOUD_KEY_STORE, fromUrl); } catch {}
+      return fromUrl;
+    }
+    try { return localStorage.getItem(CLOUD_KEY_STORE) || ''; } catch { return ''; }
+  }
+
+  let cloudKey = readCloudKey();
+  let lastCloudSyncAt = Number(localStorage.getItem(CLOUD_SYNC_STORE) || '0');
+  let cloudPushTimer = null;
+  let cloudDirty = false;
+  let cloudBusy = false;
+
+  function setCloudBadge(kind, text) {
+    const el = document.getElementById('cloudStatus');
+    if (!el) return;
+    const styles = {
+      synced:  { bg: '#0c3b2e', fg: '#86efac' },
+      syncing: { bg: '#0c2d42', fg: '#bae6fd' },
+      offline: { bg: '#3b240c', fg: '#fde68a' },
+      local:   { bg: 'rgba(255,255,255,.14)', fg: '#d7eef5' }
+    };
+    const s = styles[kind] || styles.local;
+    el.textContent = text;
+    el.style.background = s.bg;
+    el.style.color = s.fg;
+  }
+
+  async function pushCloud() {
+    if (!cloudKey || cloudBusy) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setCloudBadge('offline', 'ממתין לרשת');
+      return;
+    }
+    cloudBusy = true;
+    cloudDirty = false;
+    setCloudBadge('syncing', 'שומר בענן…');
+    try {
+      const res = await fetch(CLOUD_API + '/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Zulizad-Key': cloudKey },
+        body: JSON.stringify({ state })
+      });
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || 'push_failed');
+      if (j.updatedAt) {
+        lastCloudSyncAt = Number(j.updatedAt);
+        try { localStorage.setItem(CLOUD_SYNC_STORE, String(lastCloudSyncAt)); } catch {}
+      }
+      setCloudBadge('synced', 'מסונכרן בענן');
+    } catch {
+      cloudDirty = true;
+      setCloudBadge('offline', 'שמור מקומית (אופליין)');
+    } finally {
+      cloudBusy = false;
+      if (cloudDirty) scheduleCloudPush(4000);
+    }
+  }
+
+  function scheduleCloudPush(delayMs = 450) {
+    if (!cloudKey) return;
+    cloudDirty = true;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(pushCloud, delayMs);
+  }
+
+  async function pullCloud(initial = false) {
+    if (!cloudKey) {
+      setCloudBadge('local', 'מצב מקומי (פתח מהקישור המשותף)');
+      return;
+    }
+    if (cloudDirty) {
+      await pushCloud();
+      return;
+    }
+    if (cloudBusy) return;
+    cloudBusy = true;
+    if (initial) setCloudBadge('syncing', 'טוען מהענן…');
+    try {
+      const since = initial ? 0 : lastCloudSyncAt;
+      const res = await fetch(CLOUD_API + '/state?since=' + encodeURIComponent(String(since)), {
+        headers: { 'X-Zulizad-Key': cloudKey }
+      });
+      if (res.status === 401) {
+        setCloudBadge('offline', 'מפתח ענן לא תקין');
+        return;
+      }
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || 'pull_failed');
+      if (j.unchanged) {
+        setCloudBadge('synced', 'מסונכרן בענן');
+        return;
+      }
+      const cloudState = j.state || { products: [], reconciliations: [] };
+      const cloudAt = Number(j.updatedAt || 0);
+      if (cloudAt === 0 && (state.products.length > 0 || state.reconciliations.length > 0)) {
+        // First-time seed from local device into empty cloud
+        cloudBusy = false;
+        await pushCloud();
+        return;
+      }
+      if (cloudAt > 0 && (cloudAt !== lastCloudSyncAt || initial)) {
+        state = {
+          products: Array.isArray(cloudState.products) ? cloudState.products : [],
+          reconciliations: Array.isArray(cloudState.reconciliations) ? cloudState.reconciliations : []
+        };
+        lastCloudSyncAt = cloudAt;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(CLOUD_SYNC_STORE, String(lastCloudSyncAt));
+        } catch {}
+        renderAll();
+      }
+      setCloudBadge('synced', 'מסונכרן בענן');
+    } catch {
+      setCloudBadge('offline', 'מקומי (אין רשת)');
+    } finally {
+      cloudBusy = false;
+    }
+  }
 
   let state = loadState();
   let recDraft = loadRecDraft();
@@ -95,6 +226,7 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      scheduleCloudPush();
       return true;
     } catch (e) {
       showToast('האחסון במכשיר מלא — מומלץ לבצע גיבוי JSON ולמחוק תמונות ישנות');
@@ -875,4 +1007,8 @@
   $('#recDate').value = todayStr();
   bindEvents();
   renderAll();
+  pullCloud(true);
+  setInterval(() => { if (!document.hidden) pullCloud(false); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullCloud(false); });
+  window.addEventListener('online', () => { if (cloudDirty) pushCloud(); else pullCloud(false); });
 })();
