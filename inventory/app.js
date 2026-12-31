@@ -3,15 +3,30 @@
   'use strict';
 
   const STORAGE_KEY = 'zulizad_inventory_v2';
+  const DRAFT_KEY = 'zulizad_rec_draft_v2';
   const OLD_STORAGE_KEY = 'zulizad_inventory_v1';
   const VAT_RATE = 0.18;
 
   let state = loadState();
-  let recDraft = {};
+  let recDraft = loadRecDraft();
   let currentPhotoData = '';
   let html5QrScanner = null;
   let scanCallback = null;
+  let scanHandled = false;
   let toastTimer = null;
+
+  function loadRecDraft() {
+    try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch { return {}; }
+  }
+  function saveRecDraft() {
+    try {
+      if (Object.keys(recDraft).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(recDraft));
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  }
+  function safePhotoSrc(src) {
+    return typeof src === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src) ? src : '';
+  }
 
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -80,8 +95,10 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
     } catch (e) {
-      showToast('האחסון מלא — מומלץ לבצע גיבוי JSON');
+      showToast('האחסון במכשיר מלא — מומלץ לבצע גיבוי JSON ולמחוק תמונות ישנות');
+      return false;
     }
   }
 
@@ -125,6 +142,7 @@
   // Camera Barcode Scanner (works on iPhone Safari + Android Chrome via html5-qrcode)
   async function openScanner(onDetected) {
     scanCallback = onDetected;
+    scanHandled = false;
     const dlg = $('#scannerDialog');
     $('#scannerHint').textContent = 'מפעיל מצלמה אחורית... כוון לברקוד';
     dlg.showModal();
@@ -136,19 +154,29 @@
 
     try {
       await stopScanner();
-      html5QrScanner = new Html5Qrcode('scannerReader');
+      const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ] : undefined;
+      html5QrScanner = new Html5Qrcode('scannerReader', { formatsToSupport: formats, useBarCodeDetectorIfSupported: true, verbose: false });
       await html5QrScanner.start(
         { facingMode: 'environment' },
         {
           fps: 12,
-          qrbox: { width: 250, height: 130 },
-          aspectRatio: 1.5
+          qrbox: (w, h) => ({ width: Math.max(180, Math.min(280, Math.floor(w * 0.82))), height: Math.max(100, Math.min(150, Math.floor(h * 0.42))) })
         },
-        (decodedText) => {
+        async (decodedText) => {
+          if (scanHandled) return;
           const code = String(decodedText || '').trim();
           if (!code) return;
+          scanHandled = true;
           if (navigator.vibrate) navigator.vibrate(80);
-          closeScanner();
+          await closeScanner();
           if (scanCallback) scanCallback(code);
         },
         () => {}
@@ -161,16 +189,17 @@
 
   async function stopScanner() {
     if (html5QrScanner) {
-      try {
-        if (html5QrScanner.isScanning) await html5QrScanner.stop();
-        html5QrScanner.clear();
-      } catch (e) {}
+      const inst = html5QrScanner;
       html5QrScanner = null;
+      try {
+        if (inst.isScanning) await inst.stop();
+        inst.clear();
+      } catch (e) {}
     }
   }
 
-  function closeScanner() {
-    stopScanner();
+  async function closeScanner() {
+    await stopScanner();
     const dlg = $('#scannerDialog');
     if (dlg.open) dlg.close();
   }
@@ -247,8 +276,9 @@
     container.innerHTML = list.map((p) => {
       const m = marginPct(p.costUnit, p.priceStore);
       const mCls = m >= 18 ? 'ok' : m >= 15 ? 'warn' : 'crit';
-      const thumb = p.photo
-        ? `<img src="${p.photo}" alt="${escHtml(p.name)}" class="p-thumb">`
+      const safeImg = safePhotoSrc(p.photo);
+      const thumb = safeImg
+        ? `<img src="${safeImg}" alt="${escHtml(p.name)}" class="p-thumb">`
         : `<div class="p-thumb"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>`;
 
       return `
@@ -283,7 +313,7 @@
   // Reconciliation
   function rowDiff(p, d) {
     if (!d || d.actual === '' || d.actual === undefined) return { counted: false, actual: p.qtyCartons, diff: 0, val: 0 };
-    const actual = parseFloat(d.actual) || 0;
+    const actual = Math.max(0, parseFloat(d.actual) || 0);
     const diff = Number((actual - p.qtyCartons).toFixed(2));
     const val = diff * p.unitsPerCarton * p.costUnit;
     return { counted: true, actual, diff, val };
@@ -371,11 +401,17 @@
   }
 
   function focusRecByCode(code) {
-    const q = code.trim().toLowerCase();
-    const p = state.products.find((x) => (x.barcode && x.barcode.toLowerCase() === q) || x.name.toLowerCase().includes(q));
+    const q = String(code || '').trim().toLowerCase();
+    if (!q) return;
+    const p = state.products.find((x) => x.barcode && x.barcode.toLowerCase() === q)
+      || state.products.find((x) => x.name.toLowerCase().includes(q));
     if (!p) {
       showToast(`לא נמצא מוצר עם ברקוד "${code}"`);
       return;
+    }
+    if ($('#recOnlyDiffs').checked && !document.querySelector(`[data-rec-row="${p.id}"]`)) {
+      $('#recOnlyDiffs').checked = false;
+      renderReconciliation();
     }
     const row = document.querySelector(`[data-rec-row="${p.id}"]`);
     if (row) {
@@ -588,7 +624,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   // Events
@@ -610,6 +646,8 @@
     });
     $('#btnCloseScanner').addEventListener('click', closeScanner);
     $('#btnCancelScanner').addEventListener('click', closeScanner);
+    $('#scannerDialog').addEventListener('close', () => { stopScanner(); });
+    $('#scannerDialog').addEventListener('cancel', () => { stopScanner(); });
 
     // Photo capture & gallery
     $('#btnTakePhoto').addEventListener('click', () => $('#inputCameraPhoto').click());
@@ -639,7 +677,7 @@
       if (!id || !confirm('למחוק את המוצר?')) return;
       state.products = state.products.filter((p) => p.id !== id);
       delete recDraft[id];
-      saveState();
+      if (!saveState()) return;
       renderAll();
       $('#productDialog').close();
       showToast('המוצר נמחק');
@@ -670,7 +708,7 @@
         state.products.unshift(payload);
         showToast('מוצר חדש נשמר');
       }
-      saveState();
+      if (!saveState()) return;
       renderAll();
       $('#productDialog').close();
     });
@@ -714,6 +752,7 @@
       if (!pid || !field) return;
       if (!recDraft[pid]) recDraft[pid] = { actual: '', note: '' };
       recDraft[pid][field] = e.target.value;
+      saveRecDraft();
       if (field === 'actual') {
         const p = state.products.find((x) => x.id === pid);
         const row = e.target.closest('tr');
@@ -729,10 +768,11 @@
 
     $('#btnRecMatchAll').addEventListener('click', () => {
       state.products.forEach((p) => { recDraft[p.id] = { actual: String(p.qtyCartons), note: recDraft[p.id]?.note || '' }; });
+      saveRecDraft();
       renderReconciliation();
       showToast('כל המוצרים סומנו כתואמים');
     });
-    $('#btnRecReset').addEventListener('click', () => { recDraft = {}; renderReconciliation(); });
+    $('#btnRecReset').addEventListener('click', () => { recDraft = {}; saveRecDraft(); renderReconciliation(); });
     $('#btnRecPrint').addEventListener('click', printReconciliationPdf);
     $('#btnRecCommit').addEventListener('click', () => {
       const counted = state.products.filter((p) => rowDiff(p, recDraft[p.id]).counted);
@@ -756,6 +796,7 @@
         netVal: Number(netVal.toFixed(2))
       });
       recDraft = {};
+      saveRecDraft();
       saveState();
       renderAll();
       showToast('המלאי עודכן לפי הספירה!');
@@ -806,10 +847,14 @@
         try {
           const parsed = JSON.parse(String(r.result));
           if (!Array.isArray(parsed.products)) throw new Error();
+          if (!confirm(`לשחזר ${parsed.products.length} מוצרים מהגיבוי? פעולה זו תחליף את המלאי הנוכחי.`)) return;
           state = { products: parsed.products, reconciliations: parsed.reconciliations || [] };
-          saveState();
-          renderAll();
-          showToast('הגיבוי שוחזר בהצלחה');
+          recDraft = {};
+          saveRecDraft();
+          if (saveState()) {
+            renderAll();
+            showToast('הגיבוי שוחזר בהצלחה');
+          }
         } catch { showToast('קובץ גיבוי לא תקין'); }
       };
       r.readAsText(file);
