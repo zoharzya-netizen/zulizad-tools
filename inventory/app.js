@@ -1,191 +1,46 @@
-/* Zulizad Inventory Reconciliation & Pricing System */
+/* Zulizad Simple Inventory, Barcode Scanner, Photo Capture & Pricing */
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'zulizad_inventory_v1';
+  const STORAGE_KEY = 'zulizad_inventory_v2';
+  const OLD_STORAGE_KEY = 'zulizad_inventory_v1';
   const VAT_RATE = 0.18;
-  const TORI_DAILY_PALLET_RATE = 9; // 9 ILS + VAT per pallet per day (T.L. Tori Rahat)
 
-  const WAREHOUSES = [
-    { id: 'millennium', name: 'מסוף מילניום אשדוד', note: 'תוקף עד 26.12.2027 · ללא הדבקת תוויות', dailyPalletRate: 0 },
-    { id: 'tori_rahat', name: 'מחסן רהט (ט.ל טורי)', note: '9 ₪ + מע"מ למשטח/יום', dailyPalletRate: TORI_DAILY_PALLET_RATE },
-    { id: 'rahat_shop', name: 'מחסן / חנות רהט', note: 'מלאי זמין להפצה מיידית', dailyPalletRate: 0 },
-    { id: 'in_transit', name: 'בדרך בים / נמל אשדוד', note: 'מכולות לפני שחרור', dailyPalletRate: 0 }
-  ];
-
-  const DIFF_REASONS = [
-    { id: '', label: '— בחר סיבה —' },
-    { id: 'damage', label: 'פחת / קרטון פגום' },
-    { id: 'expired', label: 'פג תוקף / הושמד' },
-    { id: 'samples', label: 'דוגמאות ללקוחות' },
-    { id: 'receiving_err', label: 'טעות קליטה / משלוח' },
-    { id: 'unrecorded_sale', label: 'מכירה שלא נרשמה' },
-    { id: 'shrinkage', label: 'חוסר לא מוסבר / אובדן' },
-    { id: 'other', label: 'אחר' }
-  ];
-
-  const SAMPLE_PRODUCTS = [
-    {
-      id: 'p_sample_1',
-      sku: 'ZZ-101',
-      barcode: '5901112223331',
-      name: 'חטיף תפו"א צילינדר דמוי פרינגלס 165 ג\' (הדגמה)',
-      category: 'חטיפים',
-      supplier: 'Lumar (פולין)',
-      warehouse: 'tori_rahat',
-      unitsPerCarton: 18,
-      cartonsPerPallet: 48,
-      qtyCartons: 120,
-      minCartons: 25,
-      costUnit: 3.85,
-      priceWholesale: 4.55,
-      priceStore: 4.95,
-      shelfPrice: 8.90,
-      expiry: '2027-11-15',
-      halal: 'certified',
-      hebrewLabel: 'ready'
-    },
-    {
-      id: 'p_sample_2',
-      sku: 'ZZ-102',
-      barcode: '5997012345678',
-      name: 'עוגיות חמאה ושוקולד Detki 180 ג\' (הדגמה)',
-      category: 'עוגיות ומתוקים',
-      supplier: 'Detki Keksz (הונגריה)',
-      warehouse: 'millennium',
-      unitsPerCarton: 24,
-      cartonsPerPallet: 60,
-      qtyCartons: 180,
-      minCartons: 30,
-      costUnit: 2.60,
-      priceWholesale: 3.10,
-      priceStore: 3.40,
-      shelfPrice: 5.90,
-      expiry: '2027-10-01',
-      halal: 'certified',
-      hebrewLabel: 'pending'
-    },
-    {
-      id: 'p_sample_3',
-      sku: 'ZZ-103',
-      barcode: '7290011223344',
-      name: 'רסק עגבניות 28% קופסה 400 ג\' (הדגמה)',
-      category: 'שימורים ויבשים',
-      supplier: 'החזרות ויסוצקי',
-      warehouse: 'rahat_shop',
-      unitsPerCarton: 24,
-      cartonsPerPallet: 50,
-      qtyCartons: 42,
-      minCartons: 15,
-      costUnit: 2.40,
-      priceWholesale: 2.85,
-      priceStore: 3.15,
-      shelfPrice: 4.90,
-      expiry: '2027-02-20',
-      halal: 'pork_free',
-      hebrewLabel: 'ready'
-    },
-    {
-      id: 'p_sample_4',
-      sku: 'ZZ-104',
-      barcode: '7290099887766',
-      name: 'ג\'ל כביסה מרוכז 3 ליטר (הדגמה)',
-      category: 'ניקיון וכביסה',
-      supplier: 'רכש מקומי',
-      warehouse: 'tori_rahat',
-      unitsPerCarton: 4,
-      cartonsPerPallet: 36,
-      qtyCartons: 65,
-      minCartons: 20,
-      costUnit: 14.50,
-      priceWholesale: 17.20,
-      priceStore: 18.90,
-      shelfPrice: 29.90,
-      expiry: '',
-      halal: 'non_food',
-      hebrewLabel: 'na'
-    },
-    {
-      id: 'p_sample_5',
-      sku: 'ZZ-105',
-      barcode: '5905556667772',
-      name: 'קורנפלקס פתיתי תירס 500 ג\' (הדגמה)',
-      category: 'דגנים ופסטה',
-      supplier: 'Adikam (פולין)',
-      warehouse: 'in_transit',
-      unitsPerCarton: 12,
-      cartonsPerPallet: 40,
-      qtyCartons: 90,
-      minCartons: 20,
-      costUnit: 5.20,
-      priceWholesale: 5.90,
-      priceStore: 6.40,
-      shelfPrice: 10.90,
-      expiry: '2027-12-30',
-      halal: 'certified',
-      hebrewLabel: 'pending'
-    }
-  ];
-
-  // State
   let state = loadState();
-  let sortState = { key: 'name', dir: 1 };
-  let recDraft = {}; // { [productId]: { cartons: string, singles: string, reason: string, note: string } }
+  let recDraft = {};
+  let currentPhotoData = '';
+  let html5QrScanner = null;
+  let scanCallback = null;
   let toastTimer = null;
 
-  // Helpers
-  const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   function todayStr() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function fmtMoney(n) {
-    const v = Number(n) || 0;
-    return v.toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₪';
+    return (Number(n) || 0).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₪';
   }
 
   function fmtNum(n, dec = 0) {
-    const v = Number(n) || 0;
-    return v.toLocaleString('he-IL', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return (Number(n) || 0).toLocaleString('he-IL', { minimumFractionDigits: dec, maximumFractionDigits: dec });
   }
 
   function escHtml(str) {
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function whName(id) {
-    const found = WAREHOUSES.find((w) => w.id === id);
-    return found ? found.name : id || 'לא משויך';
-  }
-
-  function daysUntil(dateStr) {
-    if (!dateStr) return null;
-    const t = new Date(dateStr + 'T00:00:00').getTime();
-    if (Number.isNaN(t)) return null;
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    return Math.round((t - now.getTime()) / 86400000);
-  }
-
-  function calcMarginPct(cost, price) {
-    const p = Number(price) || 0;
-    const c = Number(cost) || 0;
-    if (p <= 0) return 0;
-    return ((p - c) / p) * 100;
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function uid(prefix) {
-    return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+  }
+
+  function marginPct(cost, price) {
+    const p = Number(price) || 0;
+    const c = Number(cost) || 0;
+    return p > 0 ? ((p - c) / p) * 100 : 0;
   }
 
   function showToast(msg) {
@@ -193,10 +48,9 @@
     el.textContent = msg;
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
   }
 
-  // Persistence
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -204,1198 +58,587 @@
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.products)) {
           return {
-            isSample: Boolean(parsed.isSample),
             products: parsed.products,
-            movements: Array.isArray(parsed.movements) ? parsed.movements : [],
-            reconciliations: Array.isArray(parsed.reconciliations) ? parsed.reconciliations : [],
-            updatedAt: parsed.updatedAt || null
+            reconciliations: Array.isArray(parsed.reconciliations) ? parsed.reconciliations : []
           };
         }
       }
-    } catch (e) {
-      console.error('Failed loading state:', e);
-    }
-    return {
-      isSample: true,
-      products: SAMPLE_PRODUCTS.map((p) => ({ ...p })),
-      movements: [
-        {
-          id: 'm_sample_1',
-          date: todayStr(),
-          type: 'in',
-          productId: 'p_sample_1',
-          productName: SAMPLE_PRODUCTS[0].name,
-          warehouse: 'tori_rahat',
-          deltaCartons: 120,
-          valueIls: 120 * 18 * 3.85,
-          ref: 'מלאי פתיחה (הדגמה)'
+      // Migrate non-sample products from v1 if any
+      const oldRaw = localStorage.getItem(OLD_STORAGE_KEY);
+      if (oldRaw) {
+        const old = JSON.parse(oldRaw);
+        if (old && !old.isSample && Array.isArray(old.products) && old.products.length) {
+          return { products: old.products, reconciliations: old.reconciliations || [] };
         }
-      ],
-      reconciliations: [],
-      updatedAt: new Date().toISOString()
-    };
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return { products: [], reconciliations: [] };
   }
 
   function saveState() {
-    state.updatedAt = new Date().toISOString();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      const t = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-      $('#saveIndicator').textContent = `נשמר אוטומטית בדפדפן (${t})`;
     } catch (e) {
-      $('#saveIndicator').textContent = 'שגיאה בשמירה מקומית — בצע גיבוי JSON';
+      showToast('האחסון מלא — מומלץ לבצע גיבוי JSON');
     }
-    $('#sampleBanner').hidden = !state.isSample;
   }
 
-  // Populate static selects
-  function initSelects() {
-    const whOptions = WAREHOUSES.map((w) => `<option value="${w.id}">${escHtml(w.name)}</option>`).join('');
-    $('#pWarehouse').innerHTML = whOptions;
-    $('#movTargetWarehouse').innerHTML = whOptions;
-    $('#invFilterWarehouse').innerHTML = '<option value="">כל המחסנים</option>' + whOptions;
-    $('#recWarehouse').innerHTML = '<option value="">כל המחסנים</option>' + whOptions;
-
-    $('#recDate').value = todayStr();
-    $('#movDate').value = todayStr();
+  // Image compression (Canvas -> ~20KB JPEG so many product photos fit easily in localStorage)
+  function compressImage(file, maxSide = 360, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Read failed'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Image load failed'));
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > h && w > maxSide) { h = Math.round((h * maxSide) / w); w = maxSide; }
+          else if (h >= w && h > maxSide) { w = Math.round((w * maxSide) / h); h = maxSide; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
-  function refreshDynamicSelects() {
-    const categories = Array.from(new Set(state.products.map((p) => p.category).filter(Boolean))).sort();
-    const catOpts = '<option value="">כל הקטגוריות</option>' + categories.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
-    const prevInvCat = $('#invFilterCategory').value;
-    const prevPlCat = $('#plCategory').value;
-    $('#invFilterCategory').innerHTML = catOpts;
-    $('#plCategory').innerHTML = catOpts;
-    if (categories.includes(prevInvCat)) $('#invFilterCategory').value = prevInvCat;
-    if (categories.includes(prevPlCat)) $('#plCategory').value = prevPlCat;
+  function setPhotoPreview(dataUrl) {
+    currentPhotoData = dataUrl || '';
+    const box = $('#photoPreview');
+    if (currentPhotoData) {
+      box.innerHTML = `<img src="${currentPhotoData}" alt="תמונת מוצר">`;
+      $('#btnRemovePhoto').hidden = false;
+    } else {
+      box.innerHTML = '<svg class="ic big-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>אין תמונה</span>';
+      $('#btnRemovePhoto').hidden = true;
+    }
+  }
 
-    const prodOpts = state.products.map((p) => `<option value="${p.id}">${escHtml(p.name)} (${escHtml(whName(p.warehouse))})</option>`).join('');
-    const prevMov = $('#movProduct').value;
-    const prevLc = $('#lcProduct').value;
-    $('#movProduct').innerHTML = prodOpts || '<option value="">אין מוצרים במלאי</option>';
-    $('#lcProduct').innerHTML = '<option value="">— חישוב חדש / לא משויך —</option>' + prodOpts;
-    if (state.products.some((p) => p.id === prevMov)) $('#movProduct').value = prevMov;
-    if (state.products.some((p) => p.id === prevLc)) $('#lcProduct').value = prevLc;
+  // Camera Barcode Scanner (works on iPhone Safari + Android Chrome via html5-qrcode)
+  async function openScanner(onDetected) {
+    scanCallback = onDetected;
+    const dlg = $('#scannerDialog');
+    $('#scannerHint').textContent = 'מפעיל מצלמה אחורית... כוון לברקוד';
+    dlg.showModal();
+
+    if (typeof Html5Qrcode === 'undefined') {
+      $('#scannerHint').textContent = 'סורק המצלמה דורש חיבור אינטרנט בטעינה הראשונה. ניתן גם להקליד את הברקוד ידנית.';
+      return;
+    }
+
+    try {
+      await stopScanner();
+      html5QrScanner = new Html5Qrcode('scannerReader');
+      await html5QrScanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 12,
+          qrbox: { width: 250, height: 130 },
+          aspectRatio: 1.5
+        },
+        (decodedText) => {
+          const code = String(decodedText || '').trim();
+          if (!code) return;
+          if (navigator.vibrate) navigator.vibrate(80);
+          closeScanner();
+          if (scanCallback) scanCallback(code);
+        },
+        () => {}
+      );
+      $('#scannerHint').textContent = 'כוון את הברקוד בתוך המסגרת — הסריקה אוטומטית';
+    } catch (err) {
+      $('#scannerHint').textContent = 'לא ניתן לפתוח מצלמה (בדוק אישור מצלמה בדפדפן ושהאתר פתוח ב-HTTPS).';
+    }
+  }
+
+  async function stopScanner() {
+    if (html5QrScanner) {
+      try {
+        if (html5QrScanner.isScanning) await html5QrScanner.stop();
+        html5QrScanner.clear();
+      } catch (e) {}
+      html5QrScanner = null;
+    }
+  }
+
+  function closeScanner() {
+    stopScanner();
+    const dlg = $('#scannerDialog');
+    if (dlg.open) dlg.close();
   }
 
   // Render All
   function renderAll() {
-    $('#sampleBanner').hidden = !state.isSample;
     $('#badgeProducts').textContent = state.products.length;
-    refreshDynamicSelects();
-    renderOverview();
+    refreshCategories();
+    renderSummary();
     renderInventory();
     renderReconciliation();
-    renderMovements();
-    renderLandedCalc();
     renderPricelist();
+    renderCalculator();
   }
 
-  // TAB 1: OVERVIEW
-  function renderOverview() {
-    let totalCostExcl = 0;
-    let totalCartons = 0;
-    let totalPallets = 0;
-    let lowCount = 0;
-    let expiryCount = 0;
-    let lowMarginCount = 0;
-    let pendingLabels = 0;
+  function refreshCategories() {
+    const cats = Array.from(new Set(state.products.map((p) => p.category).filter(Boolean))).sort();
+    const sel = $('#invFilterCategory');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">כל הקטגוריות</option>' + cats.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+    if (cats.includes(prev)) sel.value = prev;
+  }
 
-    const byWh = {};
-    WAREHOUSES.forEach((w) => {
-      byWh[w.id] = { ...w, cartons: 0, pallets: 0, value: 0, skus: 0 };
-    });
-
-    const byCat = {};
-    const alerts = [];
-
+  function renderSummary() {
+    let totalCost = 0, totalSale = 0, totalCartons = 0;
     state.products.forEach((p) => {
       const units = p.qtyCartons * p.unitsPerCarton;
-      const val = units * p.costUnit;
-      const pallets = p.cartonsPerPallet > 0 ? p.qtyCartons / p.cartonsPerPallet : 0;
-      totalCostExcl += val;
+      totalCost += units * p.costUnit;
+      totalSale += units * (p.priceStore || p.priceWholesale || 0);
       totalCartons += p.qtyCartons;
-      totalPallets += pallets;
-
-      if (!byWh[p.warehouse]) {
-        byWh[p.warehouse] = { id: p.warehouse, name: whName(p.warehouse), note: '', dailyPalletRate: 0, cartons: 0, pallets: 0, value: 0, skus: 0 };
-      }
-      byWh[p.warehouse].cartons += p.qtyCartons;
-      byWh[p.warehouse].pallets += pallets;
-      byWh[p.warehouse].value += val;
-      byWh[p.warehouse].skus += 1;
-
-      const cat = p.category || 'ללא קטגוריה';
-      byCat[cat] = (byCat[cat] || 0) + val;
-
-      if (p.qtyCartons <= (p.minCartons || 0)) {
-        lowCount++;
-        alerts.push({
-          level: p.qtyCartons <= 0 ? 'crit' : 'warn',
-          title: p.name,
-          desc: p.qtyCartons <= 0 ? 'אזל מהמלאי (0 קרטונים)' : `מלאי נמוך: ${fmtNum(p.qtyCartons, 1)} קרט' (מינימום ${p.minCartons})`
-        });
-      }
-
-      const dLeft = daysUntil(p.expiry);
-      if (dLeft !== null && dLeft <= 90) {
-        expiryCount++;
-        alerts.push({
-          level: dLeft <= 30 ? 'crit' : 'warn',
-          title: p.name,
-          desc: dLeft < 0 ? `פג תוקף לפני ${Math.abs(dLeft)} ימים (${p.expiry})` : `תוקף קרוב: בעוד ${dLeft} ימים (${p.expiry})`
-        });
-      }
-
-      const margin = calcMarginPct(p.costUnit, p.priceStore);
-      if (p.priceStore > 0 && margin < 15) {
-        lowMarginCount++;
-        alerts.push({
-          level: 'warn',
-          title: p.name,
-          desc: `רווח גולמי לחנות נמוך מיעד 15%: ${margin.toFixed(1)}%`
-        });
-      }
-
-      if (p.hebrewLabel === 'pending') {
-        pendingLabels++;
-        if (p.warehouse === 'millennium') {
-          alerts.push({
-            level: 'warn',
-            title: p.name,
-            desc: 'ממתין לתווית עברית במסוף מילניום (אין אישור הדבקה במילניום — לתאם אתר אחר)'
-          });
-        }
-      }
     });
-
-    const monthlyStorageEst = Object.values(byWh).reduce((sum, w) => {
-      return sum + (w.dailyPalletRate > 0 ? Math.ceil(w.pallets) * w.dailyPalletRate * 30 : 0);
-    }, 0);
-
-    $('#overviewKpis').innerHTML = `
-      <div class="kpi lead">
-        <small>שווי מלאי (עלות נחיתה, לפני מע"מ)</small>
-        <strong>${fmtMoney(totalCostExcl)}</strong>
-        <span class="sub">כולל מע"מ (18%): ${fmtMoney(totalCostExcl * (1 + VAT_RATE))}</span>
-      </div>
-      <div class="kpi">
-        <small>כמות במלאי</small>
-        <strong>${fmtNum(totalCartons, 1)} קרט'</strong>
-        <span class="sub">כ-${fmtNum(totalPallets, 1)} משטחים &middot; ${state.products.length} פריטים</span>
-      </div>
-      <div class="kpi ${monthlyStorageEst > 0 ? '' : 'ok'}">
-        <small>אומדן אחסנה חודשי (ט.ל טורי)</small>
-        <strong>${fmtMoney(monthlyStorageEst)}</strong>
-        <span class="sub">לפני מע"מ &middot; 9 ₪ למשטח ליום</span>
-      </div>
-      <div class="kpi ${lowCount + expiryCount > 0 ? 'warn' : 'ok'}">
-        <small>התראות מלאי ותוקף</small>
-        <strong>${lowCount + expiryCount}</strong>
-        <span class="sub">${lowCount} מלאי נמוך &middot; ${expiryCount} תוקף קרוב</span>
-      </div>
-      <div class="kpi ${lowMarginCount > 0 ? 'crit' : 'ok'}">
-        <small>רווחיות ותוויות</small>
-        <strong>${lowMarginCount} מתחת ל-15%</strong>
-        <span class="sub">${pendingLabels} פריטים ממתינים לתווית עברית</span>
-      </div>
+    const estProfit = totalSale - totalCost;
+    $('#summaryKpis').innerHTML = `
+      <div class="kpi lead"><small>שווי מלאי (עלות)</small><strong>${fmtMoney(totalCost)}</strong></div>
+      <div class="kpi ok"><small>שווי מכירה משוער</small><strong>${fmtMoney(totalSale)}</strong></div>
+      <div class="kpi"><small>רווח צפוי מהמלאי</small><strong>${fmtMoney(estProfit)}</strong></div>
+      <div class="kpi"><small>סה"כ במלאי</small><strong>${fmtNum(totalCartons, 1)} קרט'</strong></div>
     `;
-
-    // Warehouse Breakdown
-    $('#warehouseBreakdown').innerHTML = `<div class="wh-list">${Object.values(byWh).map((w) => {
-      const storage = w.dailyPalletRate > 0 ? ` · אחסנה ~${fmtMoney(Math.ceil(w.pallets) * w.dailyPalletRate * 30)}/חודש` : '';
-      return `
-        <div class="wh-row">
-          <div>
-            <h3>${escHtml(w.name)}</h3>
-            <div class="wh-meta">
-              <span>${w.skus} פריטים</span>
-              <span>${fmtNum(w.cartons, 1)} קרטונים</span>
-              <span>${fmtNum(w.pallets, 1)} משטחים</span>
-            </div>
-            ${w.note ? `<div class="wh-meta"><span>${escHtml(w.note)}${storage}</span></div>` : ''}
-          </div>
-          <div>
-            <div class="wh-val">${fmtMoney(w.value)}</div>
-            <div class="wh-subval">עלות לפני מע"מ</div>
-          </div>
-        </div>
-      `;
-    }).join('')}</div>`;
-
-    // Category chart
-    const catEntries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-    const maxCat = catEntries.length ? catEntries[0][1] : 1;
-    $('#categoryChart').innerHTML = catEntries.length ? catEntries.map(([cat, val]) => {
-      const pct = maxCat > 0 ? Math.max(2, (val / maxCat) * 100) : 0;
-      return `
-        <div class="hbar-item">
-          <span class="hbar-label" title="${escHtml(cat)}">${escHtml(cat)}</span>
-          <div class="hbar-track"><i style="width:${pct.toFixed(1)}%"></i></div>
-          <span class="hbar-val">${fmtMoney(val)}</span>
-        </div>
-      `;
-    }).join('') : '<div class="empty-state"><strong>אין מוצרים במלאי</strong>הוסף מוצר חדש כדי לראות פילוח קטגוריות.</div>';
-
-    // Alerts
-    $('#alertsList').innerHTML = alerts.length
-      ? `<div class="alert-list">${alerts.slice(0, 8).map((a) => `
-          <div class="alert-row ${a.level}">
-            <div>
-              <strong>${escHtml(a.title)}</strong>
-              <span>${escHtml(a.desc)}</span>
-            </div>
-            <span class="chip ${a.level}">${a.level === 'crit' ? 'דחוף' : 'לבדיקה'}</span>
-          </div>
-        `).join('')}</div>`
-      : '<div class="empty-state"><strong>הכל תקין</strong>אין התראות מלאי, תוקף או רווחיות פתוחות.</div>';
-
-    // Recent reconciliations
-    $('#recentReconciliations').innerHTML = state.reconciliations.length
-      ? `<div class="hist-list">${state.reconciliations.slice(0, 4).map((r) => `
-          <div class="hist-item">
-            <div>
-              <strong>${escHtml(r.warehouseName)} &middot; ${escHtml(r.date)}</strong>
-              <small>נספר ע"י ${escHtml(r.counter)} &middot; ${r.countedItems} פריטים &middot; ${r.diffItems} פערים</small>
-            </div>
-            <span class="chip ${r.netDiffValue < 0 ? 'crit' : r.netDiffValue > 0 ? 'ok' : 'info'} num">
-              ${r.netDiffValue > 0 ? '+' : ''}${fmtMoney(r.netDiffValue)}
-            </span>
-          </div>
-        `).join('')}</div>`
-      : '<div class="empty-state"><strong>טרם בוצעו ספירות</strong>עבור ללשונית "התאמת מלאי" כדי לבצע ספירה ראשונה.</div>';
-  }
-
-  // TAB 2: INVENTORY
-  function getFilteredProducts() {
-    const q = ($('#invSearch').value || '').trim().toLowerCase();
-    const wh = $('#invFilterWarehouse').value;
-    const cat = $('#invFilterCategory').value;
-    const st = $('#invFilterStatus').value;
-
-    let list = state.products.filter((p) => {
-      if (wh && p.warehouse !== wh) return false;
-      if (cat && p.category !== cat) return false;
-      if (q) {
-        const hay = `${p.name} ${p.sku} ${p.barcode} ${p.supplier} ${p.category}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (st === 'low' && p.qtyCartons > (p.minCartons || 0)) return false;
-      if (st === 'expiry') {
-        const d = daysUntil(p.expiry);
-        if (d === null || d > 90) return false;
-      }
-      if (st === 'margin' && calcMarginPct(p.costUnit, p.priceStore) >= 15) return false;
-      if (st === 'label' && p.hebrewLabel !== 'pending') return false;
-      return true;
-    });
-
-    list.sort((a, b) => {
-      const k = sortState.key;
-      let va = a[k];
-      let vb = b[k];
-      if (k === 'marginPct') {
-        va = calcMarginPct(a.costUnit, a.priceStore);
-        vb = calcMarginPct(b.costUnit, b.priceStore);
-      }
-      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sortState.dir;
-      return String(va || '').localeCompare(String(vb || ''), 'he') * sortState.dir;
-    });
-
-    return list;
   }
 
   function renderInventory() {
-    const list = getFilteredProducts();
-    const tbody = $('#inventoryTbody');
-    const tfoot = $('#inventoryTfoot');
+    const q = ($('#invSearch').value || '').trim().toLowerCase();
+    const cat = $('#invFilterCategory').value;
+    const container = $('#inventoryList');
 
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="11"><div class="empty-state"><strong>לא נמצאו מוצרים תואמים</strong>נסה לשנות את הסינון או להוסיף מוצר חדש.</div></td></tr>';
-      tfoot.innerHTML = '';
+    const list = state.products.filter((p) => {
+      if (cat && p.category !== cat) return false;
+      if (q) {
+        const hay = `${p.name} ${p.barcode || ''} ${p.supplier || ''} ${p.category || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!state.products.length) {
+      container.innerHTML = `
+        <div class="empty-box" style="grid-column:1/-1">
+          <strong>עדיין אין מוצרים ברשימה</strong>
+          <span>סרוק ברקוד של מוצר שקנית או לחץ על "מוצר חדש" כדי לצלם ולהכניס מחיר וכמות.</span>
+          <div class="empty-actions">
+            <button type="button" class="btn sand" id="btnEmptyScan">סרוק ברקוד עכשיו</button>
+            <button type="button" class="btn primary" id="btnEmptyAdd">הוסף מוצר חדש</button>
+          </div>
+        </div>
+      `;
       return;
     }
 
-    let sumCartons = 0;
-    let sumUnits = 0;
-    let sumCost = 0;
-    let sumStoreVal = 0;
+    if (!list.length) {
+      container.innerHTML = '<div class="empty-box" style="grid-column:1/-1"><strong>לא נמצאו מוצרים תואמים</strong>נסה חיפוש אחר.</div>';
+      return;
+    }
 
-    tbody.innerHTML = list.map((p) => {
-      const units = p.qtyCartons * p.unitsPerCarton;
-      const pallets = p.cartonsPerPallet > 0 ? p.qtyCartons / p.cartonsPerPallet : 0;
-      const margin = calcMarginPct(p.costUnit, p.priceStore);
-      const dLeft = daysUntil(p.expiry);
-      sumCartons += p.qtyCartons;
-      sumUnits += units;
-      sumCost += units * p.costUnit;
-      sumStoreVal += units * p.priceStore;
-
-      const marginClass = margin >= 18 ? 'ok' : margin >= 15 ? 'warn' : 'crit';
-      let expHtml = '<span class="chip muted">ללא</span>';
-      if (dLeft !== null) {
-        const expClass = dLeft <= 30 ? 'crit' : dLeft <= 90 ? 'warn' : 'ok';
-        expHtml = `<span class="chip ${expClass}">${escHtml(p.expiry)}</span>`;
-      }
-
-      const badges = [];
-      if (p.qtyCartons <= 0) badges.push('<span class="chip crit">אזל</span>');
-      else if (p.qtyCartons <= (p.minCartons || 0)) badges.push('<span class="chip warn">נמוך</span>');
-      else badges.push('<span class="chip ok">תקין</span>');
-      if (p.hebrewLabel === 'pending') badges.push('<span class="chip warn">תווית</span>');
+    container.innerHTML = list.map((p) => {
+      const m = marginPct(p.costUnit, p.priceStore);
+      const mCls = m >= 18 ? 'ok' : m >= 15 ? 'warn' : 'crit';
+      const thumb = p.photo
+        ? `<img src="${p.photo}" alt="${escHtml(p.name)}" class="p-thumb">`
+        : `<div class="p-thumb"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>`;
 
       return `
-        <tr>
-          <td>
-            <span class="prod-title">${escHtml(p.name)}</span>
-            <span class="prod-sub">${escHtml(p.sku || '—')} ${p.barcode ? '· ' + escHtml(p.barcode) : ''} · ${escHtml(p.supplier || '')}</span>
-          </td>
-          <td>${escHtml(whName(p.warehouse))}</td>
-          <td class="num-col"><strong>${fmtNum(p.qtyCartons, 1)}</strong></td>
-          <td class="num-col">
-            <span>${fmtNum(units)} יח'</span>
-            <span class="prod-sub">${fmtNum(pallets, 1)} משטחים</span>
-          </td>
-          <td class="num-col">${fmtMoney(p.costUnit)}</td>
-          <td class="num-col">${fmtMoney(p.priceWholesale)}</td>
-          <td class="num-col"><strong>${fmtMoney(p.priceStore)}</strong></td>
-          <td class="num-col"><span class="chip ${marginClass}">${margin.toFixed(1)}%</span></td>
-          <td>${expHtml}</td>
-          <td>${badges.join(' ')}</td>
-          <td>
-            <button class="btn sm" type="button" data-edit="${p.id}">עריכה</button>
-          </td>
-        </tr>
+        <article class="p-card">
+          <div class="p-top">
+            ${thumb}
+            <div class="p-meta">
+              <div class="p-name">${escHtml(p.name)}</div>
+              <div class="p-sub">${p.barcode ? escHtml(p.barcode) + ' · ' : ''}${p.unitsPerCarton} יח'/קרט'${p.category ? ' · ' + escHtml(p.category) : ''}</div>
+              ${p.expiry ? `<div class="p-sub">תוקף: ${escHtml(p.expiry)}</div>` : ''}
+            </div>
+            <span class="chip ${mCls} num">${m.toFixed(0)}%</span>
+          </div>
+          <div class="p-prices">
+            <div><small>עלות יח'</small><strong>${fmtMoney(p.costUnit)}</strong></div>
+            <div><small>מחסן</small><strong>${fmtMoney(p.priceWholesale)}</strong></div>
+            <div><small>חנות</small><strong>${fmtMoney(p.priceStore)}</strong></div>
+          </div>
+          <div class="p-foot">
+            <div class="qty-stepper">
+              <button type="button" class="btn sm" data-step="-1" data-pid="${p.id}" aria-label="הורד קרטון">-</button>
+              <span class="qty-val">${fmtNum(p.qtyCartons, 1)} קרט'</span>
+              <button type="button" class="btn sm" data-step="1" data-pid="${p.id}" aria-label="הוסף קרטון">+</button>
+            </div>
+            <button type="button" class="btn sm" data-edit="${p.id}">עריכה</button>
+          </div>
+        </article>
       `;
     }).join('');
-
-    tfoot.innerHTML = `
-      <tr>
-        <td colspan="2">סה"כ מוצגים (${list.length} פריטים)</td>
-        <td class="num-col">${fmtNum(sumCartons, 1)} קרט'</td>
-        <td class="num-col">${fmtNum(sumUnits)} יח'</td>
-        <td class="num-col" colspan="2">שווי עלות: ${fmtMoney(sumCost)}</td>
-        <td class="num-col" colspan="5">שווי מכירה לחנות: ${fmtMoney(sumStoreVal)}</td>
-      </tr>
-    `;
   }
 
-  // TAB 3: RECONCILIATION
-  function getRecProducts() {
-    const wh = $('#recWarehouse').value;
-    return state.products.filter((p) => !wh || p.warehouse === wh);
-  }
-
-  function calcRowDiff(p, draft) {
-    const hasCount = draft && (draft.cartons !== '' || draft.singles !== '');
-    if (!hasCount) return { counted: false, actualCartons: p.qtyCartons, diffCartons: 0, diffValue: 0 };
-    const c = parseFloat(draft.cartons || '0') || 0;
-    const s = parseFloat(draft.singles || '0') || 0;
-    const actualCartons = c + (p.unitsPerCarton > 0 ? s / p.unitsPerCarton : 0);
-    const diffCartons = Number((actualCartons - p.qtyCartons).toFixed(3));
-    const diffValue = diffCartons * p.unitsPerCarton * p.costUnit;
-    return { counted: true, actualCartons, diffCartons, diffValue };
+  // Reconciliation
+  function rowDiff(p, d) {
+    if (!d || d.actual === '' || d.actual === undefined) return { counted: false, actual: p.qtyCartons, diff: 0, val: 0 };
+    const actual = parseFloat(d.actual) || 0;
+    const diff = Number((actual - p.qtyCartons).toFixed(2));
+    const val = diff * p.unitsPerCarton * p.costUnit;
+    return { counted: true, actual, diff, val };
   }
 
   function renderReconciliation() {
-    const list = getRecProducts();
     const onlyDiffs = $('#recOnlyDiffs').checked;
     const tbody = $('#recTbody');
+    let counted = 0, diffCount = 0, surplus = 0, shortage = 0;
+    const rows = [];
 
-    let countedTotal = 0;
-    let diffItemsCount = 0;
-    let surplusVal = 0;
-    let shortageVal = 0;
-
-    const rowsHtml = [];
-
-    list.forEach((p) => {
-      const d = recDraft[p.id] || { cartons: '', singles: '', reason: '', note: '' };
-      const res = calcRowDiff(p, d);
-      if (res.counted) countedTotal++;
-      if (res.counted && Math.abs(res.diffCartons) >= 0.001) {
-        diffItemsCount++;
-        if (res.diffValue > 0) surplusVal += res.diffValue;
-        else shortageVal += res.diffValue;
+    state.products.forEach((p) => {
+      const d = recDraft[p.id] || { actual: '', note: '' };
+      const r = rowDiff(p, d);
+      if (r.counted) counted++;
+      if (r.counted && Math.abs(r.diff) >= 0.01) {
+        diffCount++;
+        if (r.val > 0) surplus += r.val;
+        else shortage += r.val;
       }
+      if (onlyDiffs && (!r.counted || Math.abs(r.diff) < 0.01)) return;
 
-      if (onlyDiffs && (!res.counted || Math.abs(res.diffCartons) < 0.001)) return;
+      const cls = !r.counted ? '' : r.diff < -0.01 ? 'row-diff-neg' : r.diff > 0.01 ? 'row-diff-pos' : '';
+      const diffTxt = !r.counted ? '—' : Math.abs(r.diff) < 0.01 ? '<span class="chip ok">תואם</span>' : `<strong style="color:${r.diff < 0 ? 'var(--crit)' : 'var(--ok)'}">${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}</strong>`;
+      const valTxt = !r.counted || Math.abs(r.diff) < 0.01 ? '—' : `<strong style="color:${r.val < 0 ? 'var(--crit)' : 'var(--ok)'}">${r.val > 0 ? '+' : ''}${fmtMoney(r.val)}</strong>`;
+      const img = p.photo ? `<img src="${p.photo}" class="mini-thumb" alt="">` : '';
 
-      const rowClass = !res.counted
-        ? ''
-        : res.diffCartons < -0.001
-          ? 'row-diff-neg'
-          : res.diffCartons > 0.001
-            ? 'row-diff-pos'
-            : '';
-
-      const reasonOpts = DIFF_REASONS.map(
-        (r) => `<option value="${r.id}" ${d.reason === r.id ? 'selected' : ''}>${escHtml(r.label)}</option>`
-      ).join('');
-
-      const diffLabel = !res.counted
-        ? '—'
-        : Math.abs(res.diffCartons) < 0.001
-          ? '<span class="chip ok">תואם</span>'
-          : `<strong class="num" style="color:${res.diffCartons < 0 ? 'var(--crit)' : 'var(--ok)'}">${res.diffCartons > 0 ? '+' : ''}${fmtNum(res.diffCartons, 2)}</strong>`;
-
-      const valLabel = !res.counted || Math.abs(res.diffCartons) < 0.001
-        ? '—'
-        : `<strong class="num" style="color:${res.diffValue < 0 ? 'var(--crit)' : 'var(--ok)'}">${res.diffValue > 0 ? '+' : ''}${fmtMoney(res.diffValue)}</strong>`;
-
-      rowsHtml.push(`
-        <tr data-rec-row="${p.id}" class="${rowClass}">
-          <td>
-            <span class="prod-title">${escHtml(p.name)}</span>
-            <span class="prod-sub">${escHtml(p.barcode || p.sku || '—')} · ${p.unitsPerCarton} יח'/קרט' · ${escHtml(whName(p.warehouse))}</span>
-          </td>
-          <td class="num-col"><strong>${fmtNum(p.qtyCartons, 2)}</strong></td>
-          <td class="num-col">
-            <input type="number" step="0.01" min="0" class="rec-input" data-rec-field="cartons" data-pid="${p.id}" value="${escHtml(d.cartons)}" placeholder="${fmtNum(p.qtyCartons, 1)}" aria-label="קרטונים שנספרו">
-          </td>
-          <td class="num-col">
-            <input type="number" step="1" min="0" class="rec-input" data-rec-field="singles" data-pid="${p.id}" value="${escHtml(d.singles)}" placeholder="0" aria-label="יחידות בודדות">
-          </td>
-          <td class="num-col">${diffLabel}</td>
-          <td class="num-col">${valLabel}</td>
-          <td>
-            <select class="rec-select" data-rec-field="reason" data-pid="${p.id}" aria-label="סיבת פער">${reasonOpts}</select>
-          </td>
-          <td>
-            <input type="text" class="rec-note" data-rec-field="note" data-pid="${p.id}" value="${escHtml(d.note)}" placeholder="הערה...">
-          </td>
+      rows.push(`
+        <tr data-rec-row="${p.id}" class="${cls}">
+          <td>${img}<strong>${escHtml(p.name)}</strong>${p.barcode ? `<div class="p-sub">${escHtml(p.barcode)}</div>` : ''}</td>
+          <td class="num-col"><strong>${fmtNum(p.qtyCartons, 1)}</strong></td>
+          <td class="num-col"><input type="number" step="0.5" min="0" class="rec-input" data-rec="actual" data-pid="${p.id}" value="${escHtml(d.actual)}" placeholder="${fmtNum(p.qtyCartons, 1)}"></td>
+          <td class="num-col">${diffTxt}</td>
+          <td class="num-col">${valTxt}</td>
+          <td><input type="text" class="rec-note" data-rec="note" data-pid="${p.id}" value="${escHtml(d.note)}" placeholder="פגום / דוגמאות..."></td>
         </tr>
       `);
     });
 
-    tbody.innerHTML = rowsHtml.length
-      ? rowsHtml.join('')
-      : '<tr><td colspan="8"><div class="empty-state"><strong>אין שורות להצגה</strong>בחר מחסן אחר או בטל את הסינון "רק שורות עם פער".</div></td></tr>';
+    tbody.innerHTML = rows.length
+      ? rows.join('')
+      : '<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">אין מוצרים להצגה בספירה.</td></tr>';
 
-    const netVal = surplusVal + shortageVal;
-    $('#recKpis').innerHTML = `
-      <div class="kpi lead">
-        <small>התקדמות ספירה</small>
-        <strong>${countedTotal} / ${list.length}</strong>
-        <span class="sub">פריטים שנספרו בסבב הנוכחי</span>
-      </div>
-      <div class="kpi ${diffItemsCount > 0 ? 'warn' : 'ok'}">
-        <small>פריטים עם פער</small>
-        <strong>${diffItemsCount}</strong>
-        <span class="sub">עודף או חוסר מול המערכת</span>
-      </div>
-      <div class="kpi ok">
-        <small>סה"כ עודפים (עלות)</small>
-        <strong>+${fmtMoney(surplusVal)}</strong>
-        <span class="sub">מעל מלאי המערכת</span>
-      </div>
-      <div class="kpi ${shortageVal < 0 ? 'crit' : ''}">
-        <small>סה"כ חוסרים (עלות)</small>
-        <strong>${fmtMoney(shortageVal)}</strong>
-        <span class="sub">מתחת למלאי המערכת</span>
-      </div>
-      <div class="kpi ${netVal < 0 ? 'crit' : netVal > 0 ? 'ok' : ''}">
-        <small>פער נטו בש"ח</small>
-        <strong>${netVal > 0 ? '+' : ''}${fmtMoney(netVal)}</strong>
-        <span class="sub">לפני מע"מ</span>
-      </div>
-    `;
+    updateRecKpis(counted, diffCount, surplus, shortage);
 
-    const badge = $('#badgeDiffs');
-    badge.textContent = diffItemsCount;
-    badge.hidden = diffItemsCount === 0;
-
-    // History
-    $('#recHistoryContainer').innerHTML = state.reconciliations.length
-      ? `<div class="hist-list">${state.reconciliations.map((r) => `
+    $('#recHistoryList').innerHTML = state.reconciliations.length
+      ? `<div class="hist-list">${state.reconciliations.map((h) => `
           <div class="hist-item">
             <div>
-              <strong>${escHtml(r.warehouseName)} &middot; ${escHtml(r.date)}</strong>
-              <small>סופר: ${escHtml(r.counter)} &middot; נספרו ${r.countedItems} פריטים &middot; ${r.diffItems} פערים</small>
+              <strong>ספירה מתאריך ${escHtml(h.date)}</strong>
+              <small>סופר: ${escHtml(h.counter)} · ${h.counted} מוצרים · ${h.diffs} פערים</small>
             </div>
-            <div class="inline-controls">
-              <span class="chip ${r.netDiffValue < 0 ? 'crit' : r.netDiffValue > 0 ? 'ok' : 'info'} num">
-                פער נטו: ${r.netDiffValue > 0 ? '+' : ''}${fmtMoney(r.netDiffValue)}
-              </span>
-              <button type="button" class="btn sm" data-print-rec="${r.id}">הדפס דוח</button>
-            </div>
+            <span class="chip ${h.netVal < 0 ? 'crit' : h.netVal > 0 ? 'ok' : 'ok'} num">${h.netVal > 0 ? '+' : ''}${fmtMoney(h.netVal)}</span>
           </div>
         `).join('')}</div>`
-      : '<div class="empty-state"><strong>אין היסטוריית ספירות</strong>לאחר שתאשר ספירה, הדוח המלא יישמר כאן.</div>';
+      : '<p class="lede">עדיין לא אושרו ספירות.</p>';
   }
 
-  function commitReconciliation() {
-    const list = getRecProducts();
-    const countedRows = [];
-    let netDiffValue = 0;
-
-    list.forEach((p) => {
-      const d = recDraft[p.id];
-      const res = calcRowDiff(p, d);
-      if (res.counted) {
-        countedRows.push({
-          productId: p.id,
-          name: p.name,
-          sku: p.sku,
-          warehouse: p.warehouse,
-          systemCartons: p.qtyCartons,
-          actualCartons: Number(res.actualCartons.toFixed(2)),
-          diffCartons: Number(res.diffCartons.toFixed(2)),
-          diffValue: Number(res.diffValue.toFixed(2)),
-          reason: d.reason || '',
-          note: d.note || ''
-        });
-        netDiffValue += res.diffValue;
-      }
-    });
-
-    if (!countedRows.length) {
-      showToast('לא הוזנה כמות שנספרה באף שורה');
-      return;
-    }
-
-    const diffRows = countedRows.filter((r) => Math.abs(r.diffCartons) >= 0.001);
-    const whId = $('#recWarehouse').value;
-    const whLabel = whId ? whName(whId) : 'כל המחסנים';
-    const counter = ($('#recCounter').value || 'זוהיר').trim();
-    const date = $('#recDate').value || todayStr();
-
-    if (!confirm(`לאשר את הספירה (${countedRows.length} פריטים, ${diffRows.length} פערים, פער נטו ${fmtMoney(netDiffValue)}) ולעדכן את מלאי המערכת?`)) {
-      return;
-    }
-
-    countedRows.forEach((row) => {
-      const prod = state.products.find((p) => p.id === row.productId);
-      if (prod) {
-        prod.qtyCartons = row.actualCartons;
-      }
-      if (Math.abs(row.diffCartons) >= 0.001) {
-        const reasonObj = DIFF_REASONS.find((r) => r.id === row.reason);
-        state.movements.unshift({
-          id: uid('mov'),
-          date,
-          type: 'reconcile',
-          productId: row.productId,
-          productName: row.name,
-          warehouse: row.warehouse,
-          deltaCartons: row.diffCartons,
-          valueIls: row.diffValue,
-          ref: `ספירת מלאי (${counter})${reasonObj && reasonObj.id ? ' · ' + reasonObj.label : ''}${row.note ? ' · ' + row.note : ''}`
-        });
-      }
-    });
-
-    state.reconciliations.unshift({
-      id: uid('rec'),
-      date,
-      counter,
-      warehouseId: whId,
-      warehouseName: whLabel,
-      countedItems: countedRows.length,
-      diffItems: diffRows.length,
-      netDiffValue: Number(netDiffValue.toFixed(2)),
-      rows: countedRows
-    });
-
-    state.isSample = false;
-    recDraft = {};
-    saveState();
-    renderAll();
-    showToast(`הספירה אושרה! מלאי המערכת עודכן (${diffRows.length} פערים טופלו).`);
-  }
-
-  // TAB 4: MOVEMENTS
-  function renderMovements() {
-    const filter = $('#movFilterType').value;
-    const list = state.movements.filter((m) => !filter || m.type === filter);
-    const tbody = $('#movementsTbody');
-
-    const typeMap = {
-      in: { label: 'כניסה', cls: 'ok' },
-      out: { label: 'יציאה / מכירה', cls: 'info' },
-      transfer: { label: 'העברה', cls: 'muted' },
-      reconcile: { label: 'התאמת ספירה', cls: 'warn' },
-      waste: { label: 'פחת / דוגמה', cls: 'crit' }
-    };
-
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><strong>אין תנועות רשומות</strong>רשום כניסה, יציאה או העברה בטופס למעלה.</div></td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = list.slice(0, 150).map((m) => {
-      const t = typeMap[m.type] || { label: m.type, cls: 'muted' };
-      const sign = m.deltaCartons > 0 ? '+' : '';
-      return `
-        <tr>
-          <td class="num">${escHtml(m.date)}</td>
-          <td><span class="chip ${t.cls}">${t.label}</span></td>
-          <td><strong>${escHtml(m.productName)}</strong></td>
-          <td>${escHtml(whName(m.warehouse))}</td>
-          <td class="num-col" style="color:${m.deltaCartons < 0 ? 'var(--crit)' : 'var(--ok)'}"><strong>${sign}${fmtNum(m.deltaCartons, 2)}</strong></td>
-          <td class="num-col">${fmtMoney(m.valueIls)}</td>
-          <td>${escHtml(m.ref || '—')}</td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  // TAB 5: LANDED COST & PRICELIST
-  function computeLanded() {
-    const currency = $('#lcCurrency').value;
-    const spotRate = currency === 'ILS' ? 1 : (parseFloat($('#lcRate').value) || 0);
-    const customsRate = currency === 'ILS' ? 1 : spotRate * 1.005; // Bank of Israel + 0.5% customs rate
-    const fobUnit = parseFloat($('#lcFobUnit').value) || 0;
-    const upc = Math.max(1, parseInt($('#lcUnitsPerCarton').value, 10) || 1);
-    const cartons = Math.max(1, parseInt($('#lcCartons').value, 10) || 1);
-    const totalUnits = upc * cartons;
-    const freightFx = parseFloat($('#lcFreight').value) || 0;
-    const eur1 = $('#lcEur1').checked;
-    const dutyPct = eur1 ? 0 : (parseFloat($('#lcDutyPct').value) || 0);
-    const localCosts = parseFloat($('#lcLocalCosts').value) || 0;
-    const labelCosts = parseFloat($('#lcLabelCost').value) || 0;
-    const shelfPrice = parseFloat($('#lcShelfPrice').value) || 0;
-    const targetMargin = Math.min(80, Math.max(1, parseFloat($('#lcTargetMargin').value) || 22));
-
-    const goodsFx = fobUnit * totalUnits;
-    const cifFx = goodsFx + freightFx;
-    const goodsIls = goodsFx * spotRate;
-    const freightIls = freightFx * spotRate;
-    const cifCustomsIls = cifFx * customsRate;
-    const dutyIls = cifCustomsIls * (dutyPct / 100);
-    const importVatIls = (cifCustomsIls + dutyIls) * VAT_RATE; // Refundable input VAT
-
-    const totalLandedExclVat = goodsIls + freightIls + dutyIls + localCosts + labelCosts;
-    const costPerUnit = totalLandedExclVat / totalUnits;
-    const costPerCarton = costPerUnit * upc;
-    const cashNeededWithVat = totalLandedExclVat + importVatIls;
-
-    // Suggested prices (excl VAT)
-    const suggestedWholesale = costPerUnit / (1 - 0.16); // ~16% gross margin
-    const suggestedStore = costPerUnit / (1 - targetMargin / 100);
-    const storeInclVat = suggestedStore * (1 + VAT_RATE);
-    const discountVsShelf = shelfPrice > 0 ? ((shelfPrice - storeInclVat) / shelfPrice) * 100 : null;
-
-    return {
-      currency, spotRate, customsRate, totalUnits, cartons, upc,
-      cifCustomsIls, dutyIls, importVatIls, totalLandedExclVat,
-      costPerUnit, costPerCarton, cashNeededWithVat,
-      suggestedWholesale, suggestedStore, storeInclVat, shelfPrice, discountVsShelf, targetMargin
-    };
-  }
-
-  function renderLandedCalc() {
-    const r = computeLanded();
-    let verdictCls = 'ok';
-    let verdictText = 'עומד ביעד הכדאיות של זוליזאד';
-
-    if (r.discountVsShelf !== null) {
-      if (r.discountVsShelf >= 15) {
-        verdictCls = 'ok';
-        verdictText = `כדאי ליבוא! מחיר לחנות כולל מע"מ (${fmtMoney(r.storeInclVat)}) זול מהמדף ב-${r.discountVsShelf.toFixed(1)}% (יעד 15%+)`;
-      } else if (r.discountVsShelf >= 8) {
-        verdictCls = 'warn';
-        verdictText = `גבולי: זול מהמדף ב-${r.discountVsShelf.toFixed(1)}% בלבד (היעד של זוליזאד הוא 15%+ מתחת למדף)`;
-      } else {
-        verdictCls = 'crit';
-        verdictText = `לא כדאי במחיר הנוכחי: פער מול מדף ${r.discountVsShelf.toFixed(1)}% בלבד — נדרשת הוזלת ספק או הובלה`;
-      }
-    } else {
-      verdictCls = 'warn';
-      verdictText = 'הזן מחיר מדף ממוצע בישראל כדי לבדוק כדאיות מול השוק.';
-    }
-
-    $('#landedResult').innerHTML = `
-      <div class="calc-summary-grid">
-        <div class="calc-stat accent">
-          <small>עלות נחיתה ליחידה (לפני מע"מ)</small>
-          <strong>${fmtMoney(r.costPerUnit)}</strong>
-        </div>
-        <div class="calc-stat">
-          <small>עלות נחיתה לקרטון</small>
-          <strong>${fmtMoney(r.costPerCarton)}</strong>
-        </div>
-        <div class="calc-stat">
-          <small>מחיר מומלץ למחסן (16%)</small>
-          <strong>${fmtMoney(r.suggestedWholesale)}</strong>
-        </div>
-        <div class="calc-stat">
-          <small>מחיר מומלץ לחנות (${r.targetMargin}%)</small>
-          <strong>${fmtMoney(r.suggestedStore)}</strong>
-        </div>
-      </div>
-      <div class="wh-meta">
-        <span>שער מכס (+0.5%): <strong class="num">${r.customsRate.toFixed(4)}</strong></span>
-        <span>בסיס CIF למכס: <strong class="num">${fmtMoney(r.cifCustomsIls)}</strong></span>
-        <span>מכס: <strong class="num">${fmtMoney(r.dutyIls)}</strong></span>
-        <span>מע"מ יבוא (מימון זמני, מוחזר): <strong class="num">${fmtMoney(r.importVatIls)}</strong></span>
-        <span>סך תזרים נדרש (כולל מע"מ): <strong class="num">${fmtMoney(r.cashNeededWithVat)}</strong></span>
-      </div>
-      <div class="calc-verdict ${verdictCls}">
-        <span>${verdictText}</span>
-        <span class="num">סה"כ עלות משלוח: ${fmtMoney(r.totalLandedExclVat)}</span>
-      </div>
+  function updateRecKpis(counted, diffCount, surplus, shortage) {
+    const net = surplus + shortage;
+    $('#recKpis').innerHTML = `
+      <div class="kpi lead"><small>נספרו</small><strong>${counted} / ${state.products.length}</strong></div>
+      <div class="kpi ${diffCount > 0 ? 'warn' : 'ok'}"><small>פערים</small><strong>${diffCount}</strong></div>
+      <div class="kpi ok"><small>עודפים</small><strong>+${fmtMoney(surplus)}</strong></div>
+      <div class="kpi ${shortage < 0 ? 'crit' : ''}"><small>חוסרים</small><strong>${fmtMoney(shortage)}</strong></div>
+      <div class="kpi ${net < 0 ? 'crit' : net > 0 ? 'ok' : ''}"><small>פער נטו</small><strong>${net > 0 ? '+' : ''}${fmtMoney(net)}</strong></div>
     `;
+    const b = $('#badgeDiffs');
+    b.textContent = diffCount;
+    b.hidden = diffCount === 0;
   }
 
+  function recalcRecSummaryLive() {
+    let counted = 0, diffCount = 0, surplus = 0, shortage = 0;
+    state.products.forEach((p) => {
+      const r = rowDiff(p, recDraft[p.id]);
+      if (r.counted) counted++;
+      if (r.counted && Math.abs(r.diff) >= 0.01) {
+        diffCount++;
+        if (r.val > 0) surplus += r.val;
+        else shortage += r.val;
+      }
+    });
+    updateRecKpis(counted, diffCount, surplus, shortage);
+  }
+
+  function focusRecByCode(code) {
+    const q = code.trim().toLowerCase();
+    const p = state.products.find((x) => (x.barcode && x.barcode.toLowerCase() === q) || x.name.toLowerCase().includes(q));
+    if (!p) {
+      showToast(`לא נמצא מוצר עם ברקוד "${code}"`);
+      return;
+    }
+    const row = document.querySelector(`[data-rec-row="${p.id}"]`);
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.remove('row-flash');
+      void row.offsetWidth;
+      row.classList.add('row-flash');
+      const inp = row.querySelector('[data-rec="actual"]');
+      if (inp) { inp.focus(); inp.select(); }
+    }
+  }
+
+  // Pricelist & Calculator
   function getPricelistRows() {
     const tier = $('#plTier').value;
-    const vatMode = $('#plVat').value;
-    const cat = $('#plCategory').value;
-    const discount = Math.min(50, Math.max(0, parseFloat($('#plDiscount').value) || 0));
-    const vatMult = vatMode === 'incl' ? (1 + VAT_RATE) : 1;
-    const discMult = 1 - discount / 100;
-
-    return state.products
-      .filter((p) => !cat || p.category === cat)
-      .map((p) => {
-        const base = tier === 'wholesale' ? p.priceWholesale : p.priceStore;
-        const unitPrice = base * discMult * vatMult;
-        const cartonPrice = unitPrice * p.unitsPerCarton;
-        return { ...p, unitPrice, cartonPrice };
-      });
+    const vatMult = $('#plVat').value === 'incl' ? 1 + VAT_RATE : 1;
+    const discMult = 1 - Math.min(50, Math.max(0, parseFloat($('#plDiscount').value) || 0)) / 100;
+    return state.products.map((p) => {
+      const base = tier === 'wholesale' ? (p.priceWholesale || p.priceStore) : (p.priceStore || p.priceWholesale);
+      const unit = base * discMult * vatMult;
+      return { ...p, unit, carton: unit * p.unitsPerCarton };
+    });
   }
 
   function renderPricelist() {
     const rows = getPricelistRows();
     const tbody = $('#pricelistTbody');
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">אין מוצרים להצגה במחירון.</div></td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--muted)">הוסף מוצרים כדי להפיק מחירון.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map((r) => `
       <tr>
-        <td>
-          <span class="prod-title">${escHtml(r.name)}</span>
-          <span class="prod-sub">${escHtml(r.category || '')}${r.barcode ? ' · ' + escHtml(r.barcode) : ''}</span>
-        </td>
-        <td class="num">${r.unitsPerCarton}</td>
-        <td class="num-col"><strong>${fmtMoney(r.unitPrice)}</strong></td>
-        <td class="num-col">${fmtMoney(r.cartonPrice)}</td>
-        <td class="num-col">
-          <span class="chip ${r.qtyCartons > 0 ? 'ok' : 'crit'}">${r.qtyCartons > 0 ? fmtNum(r.qtyCartons, 0) + ' קרט\'' : 'אזל'}</span>
-        </td>
+        <td>${r.photo ? `<img src="${r.photo}" class="mini-thumb" alt="">` : ''}<strong>${escHtml(r.name)}</strong></td>
+        <td class="num-col">${r.unitsPerCarton}</td>
+        <td class="num-col"><strong>${fmtMoney(r.unit)}</strong></td>
+        <td class="num-col">${fmtMoney(r.carton)}</td>
       </tr>
     `).join('');
   }
 
-  // Print Sheets (PDF via window.print)
+  function renderCalculator() {
+    const cost = parseFloat($('#cCost').value) || 0;
+    const upc = Math.max(1, parseInt($('#cUnits').value, 10) || 1);
+    const mStore = Math.min(80, Math.max(1, parseFloat($('#cMarginStore').value) || 20));
+    const mWh = Math.min(80, Math.max(1, parseFloat($('#cMarginWholesale').value) || 15));
+    const shelf = parseFloat($('#cShelf').value) || 0;
+
+    const pStore = cost / (1 - mStore / 100);
+    const pWh = cost / (1 - mWh / 100);
+    const pStoreVat = pStore * (1 + VAT_RATE);
+
+    let verdictHtml = '';
+    if (shelf > 0) {
+      const diffPct = ((shelf - pStoreVat) / shelf) * 100;
+      const cls = diffPct >= 15 ? 'ok' : diffPct >= 8 ? 'warn' : 'crit';
+      verdictHtml = `<div class="verdict ${cls}">מחיר לחנות כולל מע"מ (${fmtMoney(pStoreVat)}) ${diffPct >= 0 ? `זול מהמדף ב-${diffPct.toFixed(1)}%` : `יקר מהמדף ב-${Math.abs(diffPct).toFixed(1)}%`}</div>`;
+    }
+
+    $('#calcOut').innerHTML = `
+      <div class="calc-stats">
+        <div class="calc-stat"><small>עלות לקרטון</small><strong>${fmtMoney(cost * upc)}</strong></div>
+        <div class="calc-stat"><small>מומלץ למחסן (${mWh}%)</small><strong>${fmtMoney(pWh)}</strong></div>
+        <div class="calc-stat"><small>מומלץ לחנות (${mStore}%)</small><strong>${fmtMoney(pStore)}</strong></div>
+        <div class="calc-stat"><small>קרטון לחנות</small><strong>${fmtMoney(pStore * upc)}</strong></div>
+      </div>
+      ${verdictHtml}
+    `;
+  }
+
+  // Print PDFs
   function printPricelistPdf() {
     const rows = getPricelistRows();
-    const tierLabel = $('#plTier').value === 'wholesale' ? 'מחירון מחסנים / סיטונאי' : 'מחירון חנויות ומינימרקטים';
-    const vatLabel = $('#plVat').value === 'incl' ? 'המחירים כוללים מע"מ (18%)' : 'המחירים לפני מע"מ';
-    const discount = parseFloat($('#plDiscount').value) || 0;
-
+    const tierLabel = $('#plTier').value === 'wholesale' ? 'מחירון מחסנים' : 'מחירון חנויות';
+    const vatLabel = $('#plVat').value === 'incl' ? 'כולל מע"מ (18%)' : 'לפני מע"מ';
     $('#printSheet').innerHTML = `
       <div class="ps-header">
         <div class="ps-brand">
           <img src="icon.svg" alt="זוליזאד">
           <div>
             <h1>זוליזאד יבוא ושיווק בע"מ — ${tierLabel}</h1>
-            <p>${vatLabel}${discount > 0 ? ` · כולל הנחת לקוח ${discount}%` : ''} · תאריך הפקה: ${todayStr()}</p>
+            <p>${vatLabel} · תאריך: ${todayStr()}</p>
           </div>
         </div>
         <div class="ps-meta">
           <strong>Ali Alziadna &amp; Zoher Alziadna</strong><br>
           זוהיר: 055-4600666 | עלי: 055-4423666<br>
-          zoher@zuli-zad.com | ח.פ 517416806
+          zoher@zuli-zad.com
         </div>
       </div>
       <table class="ps-table">
         <thead>
-          <tr>
-            <th>מק"ט</th>
-            <th>שם מוצר</th>
-            <th>קטגוריה</th>
-            <th>יח' בקרטון</th>
-            <th>מחיר ליחידה</th>
-            <th>מחיר לקרטון</th>
-            <th>תוקף</th>
-          </tr>
+          <tr><th>תמונה</th><th>שם המוצר</th><th>ברקוד</th><th>יח' בקרטון</th><th>מחיר ליח'</th><th>מחיר לקרטון</th></tr>
         </thead>
         <tbody>
           ${rows.map((r) => `
             <tr>
-              <td>${escHtml(r.sku || '—')}</td>
-              <td><strong>${escHtml(r.name)}</strong>${r.barcode ? `<br><small>${escHtml(r.barcode)}</small>` : ''}</td>
-              <td>${escHtml(r.category || '—')}</td>
+              <td>${r.photo ? `<img src="${r.photo}" class="ps-img" alt="">` : '—'}</td>
+              <td><strong>${escHtml(r.name)}</strong></td>
+              <td class="num">${escHtml(r.barcode || '—')}</td>
               <td class="num">${r.unitsPerCarton}</td>
-              <td class="num"><strong>${fmtMoney(r.unitPrice)}</strong></td>
-              <td class="num">${fmtMoney(r.cartonPrice)}</td>
-              <td class="num">${escHtml(r.expiry || '—')}</td>
+              <td class="num"><strong>${fmtMoney(r.unit)}</strong></td>
+              <td class="num">${fmtMoney(r.carton)}</td>
             </tr>
           `).join('')}
         </tbody>
       </table>
       <div class="ps-footer">
-        <span>זוליזאד יבוא ושיווק בע"מ · אלפורקאן 11, רהט 8535700 · תעודת יבואן 19188</span>
-        <span>ט.ל.ח · המחירים כפופים לזמינות המלאי</span>
+        <span>זוליזאד יבוא ושיווק בע"מ · ח.פ 517416806</span>
+        <span>ט.ל.ח · בכפוף לזמינות במלאי</span>
       </div>
     `;
     window.print();
   }
 
-  function printReconciliationPdf(record) {
-    let rows, title, meta;
-    if (record) {
-      rows = record.rows;
-      title = `דוח התאמת מלאי — ${record.warehouseName}`;
-      meta = `תאריך: ${record.date} · נספר ע"י: ${record.counter} · פער נטו: ${fmtMoney(record.netDiffValue)}`;
-    } else {
-      const list = getRecProducts();
-      rows = list.map((p) => {
-        const d = recDraft[p.id] || { cartons: '', singles: '', reason: '', note: '' };
-        const res = calcRowDiff(p, d);
-        return {
-          name: p.name,
-          sku: p.sku,
-          systemCartons: p.qtyCartons,
-          actualCartons: res.counted ? Number(res.actualCartons.toFixed(2)) : null,
-          diffCartons: res.counted ? Number(res.diffCartons.toFixed(2)) : null,
-          diffValue: res.counted ? Number(res.diffValue.toFixed(2)) : 0,
-          reason: d.reason || '',
-          note: d.note || ''
-        };
-      });
-      const whId = $('#recWarehouse').value;
-      title = `טופס / דוח התאמת מלאי — ${whId ? whName(whId) : 'כל המחסנים'}`;
-      meta = `תאריך: ${$('#recDate').value || todayStr()} · סופר: ${$('#recCounter').value || '—'}`;
-    }
-
+  function printReconciliationPdf() {
+    const date = $('#recDate').value || todayStr();
+    const counter = $('#recCounter').value || 'זוהיר';
     $('#printSheet').innerHTML = `
       <div class="ps-header">
         <div class="ps-brand">
           <img src="icon.svg" alt="זוליזאד">
           <div>
-            <h1>${escHtml(title)}</h1>
-            <p>${escHtml(meta)}</p>
+            <h1>דוח התאמת מלאי — זוליזאד</h1>
+            <p>תאריך: ${escHtml(date)} · נספר ע"י: ${escHtml(counter)}</p>
           </div>
         </div>
-        <div class="ps-meta">
-          <strong>זוליזאד יבוא ושיווק בע"מ</strong><br>
-          ח.פ 517416806 | יבואן 19188<br>
-          אלפורקאן 11, רהט
-        </div>
+        <div class="ps-meta"><strong>זוליזאד יבוא ושיווק בע"מ</strong><br>ח.פ 517416806</div>
       </div>
       <table class="ps-table">
         <thead>
-          <tr>
-            <th>מק"ט</th>
-            <th>מוצר</th>
-            <th>מלאי מערכת (קרט')</th>
-            <th>ספירה בפועל (קרט')</th>
-            <th>פער (קרט')</th>
-            <th>שווי פער (₪)</th>
-            <th>סיבה / הערה</th>
-          </tr>
+          <tr><th>מוצר</th><th>ברקוד</th><th>במערכת</th><th>בפועל</th><th>פער</th><th>שווי פער</th><th>הערה</th></tr>
         </thead>
         <tbody>
-          ${rows.map((r) => {
-            const reasonObj = DIFF_REASONS.find((x) => x.id === r.reason);
-            const noteStr = [reasonObj && reasonObj.id ? reasonObj.label : '', r.note].filter(Boolean).join(' · ');
+          ${state.products.map((p) => {
+            const d = recDraft[p.id] || { actual: '', note: '' };
+            const r = rowDiff(p, d);
             return `
               <tr>
-                <td>${escHtml(r.sku || '—')}</td>
-                <td><strong>${escHtml(r.name)}</strong></td>
-                <td class="num">${fmtNum(r.systemCartons, 2)}</td>
-                <td class="num">${r.actualCartons === null ? '______' : fmtNum(r.actualCartons, 2)}</td>
-                <td class="num">${r.diffCartons === null ? '—' : (r.diffCartons > 0 ? '+' : '') + fmtNum(r.diffCartons, 2)}</td>
-                <td class="num">${r.diffCartons === null ? '—' : fmtMoney(r.diffValue)}</td>
-                <td>${escHtml(noteStr || '—')}</td>
+                <td><strong>${escHtml(p.name)}</strong></td>
+                <td class="num">${escHtml(p.barcode || '—')}</td>
+                <td class="num">${fmtNum(p.qtyCartons, 1)}</td>
+                <td class="num">${r.counted ? fmtNum(r.actual, 1) : '_____'}</td>
+                <td class="num">${r.counted ? (r.diff > 0 ? '+' : '') + fmtNum(r.diff, 1) : '—'}</td>
+                <td class="num">${r.counted ? fmtMoney(r.val) : '—'}</td>
+                <td>${escHtml(d.note || '—')}</td>
               </tr>
             `;
           }).join('')}
         </tbody>
       </table>
       <div class="ps-footer">
-        <span>חתימת סופר המלאי: _______________________</span>
-        <span>אישור הנהלה (זוהיר / עלי): _______________________</span>
+        <span>חתימת סופר: ___________________</span>
+        <span>אישור הנהלה: ___________________</span>
       </div>
     `;
     window.print();
   }
 
-  // CSV / JSON Export & Import
-  function downloadFile(filename, content, mime) {
+  // Modal
+  function openProductModal(productId, prefillBarcode = '') {
+    const dlg = $('#productDialog');
+    if (productId) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p) return;
+      $('#productModalTitle').textContent = 'עריכת מוצר';
+      $('#pId').value = p.id;
+      $('#pBarcode').value = p.barcode || '';
+      $('#pName').value = p.name;
+      $('#pCategory').value = p.category || '';
+      $('#pSupplier').value = p.supplier || '';
+      $('#pQtyCartons').value = p.qtyCartons;
+      $('#pUnitsPerCarton').value = p.unitsPerCarton || 12;
+      $('#pCostUnit').value = p.costUnit;
+      $('#pPriceWholesale').value = p.priceWholesale || 0;
+      $('#pPriceStore').value = p.priceStore;
+      $('#pExpiry').value = p.expiry || '';
+      setPhotoPreview(p.photo || '');
+      $('#btnDeleteProduct').hidden = false;
+    } else {
+      $('#productModalTitle').textContent = 'מוצר חדש';
+      $('#productForm').reset();
+      $('#pId').value = '';
+      $('#pBarcode').value = prefillBarcode;
+      $('#pQtyCartons').value = 1;
+      $('#pUnitsPerCarton').value = 12;
+      setPhotoPreview('');
+      $('#btnDeleteProduct').hidden = true;
+    }
+    dlg.showModal();
+  }
+
+  function handleQuickBarcode(code) {
+    const existing = state.products.find((p) => p.barcode && p.barcode.toLowerCase() === code.toLowerCase());
+    if (existing) {
+      showToast(`נמצא: ${existing.name}`);
+      openProductModal(existing.id);
+    } else {
+      showToast(`ברקוד חדש: ${code} — הוסף שם ומחיר`);
+      openProductModal(null, code);
+    }
+  }
+
+  function downloadFile(name, content, mime) {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   }
 
-  function toCsvCell(v) {
-    const s = String(v ?? '');
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  }
-
-  function exportInventoryCsv() {
-    const headers = ['מקט', 'ברקוד', 'שם מוצר', 'קטגוריה', 'ספק', 'מחסן', 'יחידות בקרטון', 'קרטונים במשטח', 'מלאי קרטונים', 'עלות יחידה', 'מחיר מחסן', 'מחיר חנות', 'מחיר מדף', 'תוקף'];
-    const lines = [headers.join(',')];
-    state.products.forEach((p) => {
-      lines.push([
-        p.sku, p.barcode, p.name, p.category, p.supplier, whName(p.warehouse),
-        p.unitsPerCarton, p.cartonsPerPallet, p.qtyCartons, p.costUnit,
-        p.priceWholesale, p.priceStore, p.shelfPrice, p.expiry
-      ].map(toCsvCell).join(','));
-    });
-    downloadFile(`zulizad-inventory-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
-    showToast('קובץ המלאי יוצא בהצלחה לאקסל (CSV)');
-  }
-
-  function exportPricelistCsv() {
-    const rows = getPricelistRows();
-    const headers = ['מקט', 'ברקוד', 'שם מוצר', 'קטגוריה', 'יחידות בקרטון', 'מחיר ליחידה', 'מחיר לקרטון', 'זמינות (קרטונים)'];
-    const lines = [headers.join(',')];
-    rows.forEach((r) => {
-      lines.push([r.sku, r.barcode, r.name, r.category, r.unitsPerCarton, r.unitPrice.toFixed(2), r.cartonPrice.toFixed(2), r.qtyCartons].map(toCsvCell).join(','));
-    });
-    downloadFile(`zulizad-pricelist-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
-    showToast('המחירון יוצא ל-CSV');
-  }
-
-  function exportMovementsCsv() {
-    const headers = ['תאריך', 'סוג', 'מוצר', 'מחסן', 'שינוי קרטונים', 'שווי בשח', 'אסמכתא'];
-    const lines = [headers.join(',')];
-    state.movements.forEach((m) => {
-      lines.push([m.date, m.type, m.productName, whName(m.warehouse), m.deltaCartons, (m.valueIls || 0).toFixed(2), m.ref].map(toCsvCell).join(','));
-    });
-    downloadFile(`zulizad-movements-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
-    showToast('יומן התנועות יוצא ל-CSV');
-  }
-
-  function parseCsv(text) {
-    const clean = text.replace(/^\uFEFF/, '');
-    const rows = [];
-    let row = [], cell = '', inQuotes = false;
-    for (let i = 0; i < clean.length; i++) {
-      const ch = clean[i];
-      if (inQuotes) {
-        if (ch === '"' && clean[i + 1] === '"') { cell += '"'; i++; }
-        else if (ch === '"') inQuotes = false;
-        else cell += ch;
-      } else {
-        if (ch === '"') inQuotes = true;
-        else if (ch === ',') { row.push(cell); cell = ''; }
-        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-        else if (ch !== '\r') cell += ch;
-      }
-    }
-    if (cell.length || row.length) { row.push(cell); rows.push(row); }
-    return rows.filter((r) => r.some((c) => c.trim() !== ''));
-  }
-
-  function importCsvFile(file) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rows = parseCsv(String(reader.result || ''));
-      if (rows.length < 2) {
-        showToast('קובץ ה-CSV ריק או לא תקין');
-        return;
-      }
-      let added = 0;
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        const name = (r[2] || r[0] || '').trim();
-        if (!name) continue;
-        const whMatch = WAREHOUSES.find((w) => w.name === (r[5] || '').trim() || w.id === (r[5] || '').trim());
-        state.products.push({
-          id: uid('p'),
-          sku: (r[0] || '').trim(),
-          barcode: (r[1] || '').trim(),
-          name,
-          category: (r[3] || 'כללי').trim(),
-          supplier: (r[4] || '').trim(),
-          warehouse: whMatch ? whMatch.id : 'tori_rahat',
-          unitsPerCarton: Math.max(1, parseInt(r[6], 10) || 12),
-          cartonsPerPallet: Math.max(1, parseInt(r[7], 10) || 40),
-          qtyCartons: Math.max(0, parseFloat(r[8]) || 0),
-          minCartons: 10,
-          costUnit: Math.max(0, parseFloat(r[9]) || 0),
-          priceWholesale: Math.max(0, parseFloat(r[10]) || 0),
-          priceStore: Math.max(0, parseFloat(r[11]) || 0),
-          shelfPrice: Math.max(0, parseFloat(r[12]) || 0),
-          expiry: (r[13] || '').trim(),
-          halal: 'certified',
-          hebrewLabel: 'ready'
-        });
-        added++;
-      }
-      if (added > 0) {
-        state.isSample = false;
-        saveState();
-        renderAll();
-        showToast(`יובאו ${added} מוצרים בהצלחה`);
-      } else {
-        showToast('לא נמצאו שורות תקינות לייבוא');
-      }
-    };
-    reader.readAsText(file, 'utf-8');
-  }
-
-  // Modal helpers
-  function openProductModal(productId) {
-    const dlg = $('#productDialog');
-    const delBtn = $('#btnDeleteProduct');
-    if (productId) {
-      const p = state.products.find((x) => x.id === productId);
-      if (!p) return;
-      $('#productModalTitle').textContent = 'עריכת מוצר';
-      $('#pId').value = p.id;
-      $('#pName').value = p.name;
-      $('#pSku').value = p.sku || '';
-      $('#pBarcode').value = p.barcode || '';
-      $('#pCategory').value = p.category || '';
-      $('#pSupplier').value = p.supplier || '';
-      $('#pWarehouse').value = p.warehouse || 'tori_rahat';
-      $('#pExpiry').value = p.expiry || '';
-      $('#pUnitsPerCarton').value = p.unitsPerCarton || 12;
-      $('#pCartonsPerPallet').value = p.cartonsPerPallet || 40;
-      $('#pQtyCartons').value = p.qtyCartons;
-      $('#pMinCartons').value = p.minCartons ?? 10;
-      $('#pCostUnit').value = p.costUnit;
-      $('#pPriceWholesale').value = p.priceWholesale;
-      $('#pPriceStore').value = p.priceStore;
-      $('#pShelfPrice').value = p.shelfPrice || 0;
-      $('#pHalal').value = p.halal || 'certified';
-      $('#pHebrewLabel').value = p.hebrewLabel || 'ready';
-      delBtn.hidden = false;
-    } else {
-      $('#productModalTitle').textContent = 'מוצר חדש';
-      $('#productForm').reset();
-      $('#pId').value = '';
-      $('#pWarehouse').value = 'tori_rahat';
-      $('#pUnitsPerCarton').value = 12;
-      $('#pCartonsPerPallet').value = 40;
-      $('#pMinCartons').value = 10;
-      delBtn.hidden = true;
-    }
-    dlg.showModal();
-  }
-
-  // Tab navigation
-  function switchTab(tabName) {
-    $$('.tab').forEach((btn) => {
-      btn.setAttribute('aria-selected', btn.dataset.tab === tabName ? 'true' : 'false');
-    });
-    $$('.panel').forEach((sec) => {
-      sec.hidden = sec.id !== `panel-${tabName}`;
-    });
-  }
-
   // Events
   function bindEvents() {
     $$('.tab').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-
-    document.addEventListener('click', (e) => {
-      const goBtn = e.target.closest('[data-go]');
-      if (goBtn) switchTab(goBtn.dataset.go);
-
-      const editBtn = e.target.closest('[data-edit]');
-      if (editBtn) openProductModal(editBtn.dataset.edit);
-
-      const printRecBtn = e.target.closest('[data-print-rec]');
-      if (printRecBtn) {
-        const rec = state.reconciliations.find((r) => r.id === printRecBtn.dataset.printRec);
-        if (rec) printReconciliationPdf(rec);
-      }
-    });
-
-    // Header actions
-    $('#btnAddProduct').addEventListener('click', () => openProductModal(null));
-    $('#btnClearSample').addEventListener('click', () => {
-      if (!confirm('לנקות את נתוני ההדגמה ולהתחיל עם מלאי ריק?')) return;
-      state.isSample = false;
-      state.products = [];
-      state.movements = [];
-      state.reconciliations = [];
-      recDraft = {};
-      saveState();
-      renderAll();
-      showToast('נתוני ההדגמה נוקו — אפשר להוסיף מוצרים או לייבא CSV');
-    });
-
-    $('#btnExportBackup').addEventListener('click', () => {
-      downloadFile(`zulizad-inventory-backup-${todayStr()}.json`, JSON.stringify(state, null, 2), 'application/json');
-      showToast('קובץ גיבוי מלא נשמר למחשב');
-    });
-
-    $('#btnRestoreBackup').addEventListener('click', () => $('#fileRestore').click());
-    $('#fileRestore').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!parsed || !Array.isArray(parsed.products)) throw new Error('Invalid');
-          state = {
-            isSample: Boolean(parsed.isSample),
-            products: parsed.products,
-            movements: Array.isArray(parsed.movements) ? parsed.movements : [],
-            reconciliations: Array.isArray(parsed.reconciliations) ? parsed.reconciliations : [],
-            updatedAt: new Date().toISOString()
-          };
-          recDraft = {};
-          saveState();
-          renderAll();
-          showToast('הגיבוי שוחזר בהצלחה');
-        } catch (err) {
-          showToast('שגיאה: קובץ הגיבוי אינו תקין');
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = '';
-    });
-
-    $('#btnImportCsv').addEventListener('click', () => $('#fileImportCsv').click());
-    $('#fileImportCsv').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (file) importCsvFile(file);
-      e.target.value = '';
-    });
-
-    $('#btnTheme').addEventListener('click', () => {
-      const root = document.documentElement;
-      const cur = root.getAttribute('data-theme');
-      const next = cur === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      localStorage.setItem('zulizad_theme', next);
-    });
-
-    // Inventory filters & sort
-    ['#invSearch', '#invFilterWarehouse', '#invFilterCategory', '#invFilterStatus'].forEach((sel) => {
-      $(sel).addEventListener('input', renderInventory);
-      $(sel).addEventListener('change', renderInventory);
-    });
-
-    $$('#inventoryTable th.sort').forEach((th) => {
-      th.addEventListener('click', () => {
-        const key = th.dataset.sort;
-        if (sortState.key === key) sortState.dir *= -1;
-        else sortState = { key, dir: 1 };
-        renderInventory();
+      btn.addEventListener('click', () => {
+        $$('.tab').forEach((b) => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+        $$('.panel').forEach((p) => { p.hidden = p.id !== `panel-${btn.dataset.tab}`; });
       });
     });
 
-    $('#btnExportInvCsv').addEventListener('click', exportInventoryCsv);
+    $('#btnQuickScan').addEventListener('click', () => openScanner(handleQuickBarcode));
+    $('#btnAddProduct').addEventListener('click', () => openProductModal(null));
+    $('#btnScanInModal').addEventListener('click', () => {
+      openScanner((code) => {
+        $('#pBarcode').value = code;
+        showToast(`ברקוד נסרק: ${code}`);
+      });
+    });
+    $('#btnCloseScanner').addEventListener('click', closeScanner);
+    $('#btnCancelScanner').addEventListener('click', closeScanner);
 
-    // Product modal form
-    $('#btnCloseProductModal').addEventListener('click', () => $('#productDialog').close());
+    // Photo capture & gallery
+    $('#btnTakePhoto').addEventListener('click', () => $('#inputCameraPhoto').click());
+    $('#btnPickPhoto').addEventListener('click', () => $('#inputGalleryPhoto').click());
+    $('#btnRemovePhoto').addEventListener('click', () => setPhotoPreview(''));
+
+    const onPhotoPicked = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImage(file);
+        setPhotoPreview(dataUrl);
+        showToast('התמונה נוספה');
+      } catch (err) {
+        showToast('שגיאה בטעינת התמונה');
+      }
+      e.target.value = '';
+    };
+    $('#inputCameraPhoto').addEventListener('change', onPhotoPicked);
+    $('#inputGalleryPhoto').addEventListener('change', onPhotoPicked);
+
+    // Product modal save / delete
+    $('#btnCloseProduct').addEventListener('click', () => $('#productDialog').close());
     $('#btnCancelProduct').addEventListener('click', () => $('#productDialog').close());
     $('#btnDeleteProduct').addEventListener('click', () => {
       const id = $('#pId').value;
-      if (!id || !confirm('למחוק את המוצר מהקטלוג?')) return;
+      if (!id || !confirm('למחוק את המוצר?')) return;
       state.products = state.products.filter((p) => p.id !== id);
       delete recDraft[id];
-      state.isSample = false;
       saveState();
       renderAll();
       $('#productDialog').close();
@@ -1407,296 +650,184 @@
       const id = $('#pId').value;
       const payload = {
         id: id || uid('p'),
-        sku: $('#pSku').value.trim(),
         barcode: $('#pBarcode').value.trim(),
         name: $('#pName').value.trim(),
-        category: $('#pCategory').value.trim() || 'כללי',
+        category: $('#pCategory').value.trim(),
         supplier: $('#pSupplier').value.trim(),
-        warehouse: $('#pWarehouse').value,
-        expiry: $('#pExpiry').value,
-        unitsPerCarton: Math.max(1, parseInt($('#pUnitsPerCarton').value, 10) || 1),
-        cartonsPerPallet: Math.max(1, parseInt($('#pCartonsPerPallet').value, 10) || 1),
         qtyCartons: Math.max(0, parseFloat($('#pQtyCartons').value) || 0),
-        minCartons: Math.max(0, parseFloat($('#pMinCartons').value) || 0),
+        unitsPerCarton: Math.max(1, parseInt($('#pUnitsPerCarton').value, 10) || 1),
         costUnit: Math.max(0, parseFloat($('#pCostUnit').value) || 0),
         priceWholesale: Math.max(0, parseFloat($('#pPriceWholesale').value) || 0),
         priceStore: Math.max(0, parseFloat($('#pPriceStore').value) || 0),
-        shelfPrice: Math.max(0, parseFloat($('#pShelfPrice').value) || 0),
-        halal: $('#pHalal').value,
-        hebrewLabel: $('#pHebrewLabel').value
+        expiry: $('#pExpiry').value,
+        photo: currentPhotoData
       };
-
       if (id) {
-        const idx = state.products.findIndex((p) => p.id === id);
+        const idx = state.products.findIndex((x) => x.id === id);
         if (idx >= 0) state.products[idx] = payload;
-        showToast('פרטי המוצר עודכנו');
+        showToast('המוצר עודכן');
       } else {
         state.products.unshift(payload);
-        showToast('מוצר חדש נוסף למלאי');
+        showToast('מוצר חדש נשמר');
       }
-      state.isSample = false;
       saveState();
       renderAll();
       $('#productDialog').close();
     });
 
-    // Reconciliation interactions
-    $('#recWarehouse').addEventListener('change', renderReconciliation);
+    // Inventory list delegation
+    $('#inventoryList').addEventListener('click', (e) => {
+      if (e.target.id === 'btnEmptyScan') { openScanner(handleQuickBarcode); return; }
+      if (e.target.id === 'btnEmptyAdd') { openProductModal(null); return; }
+
+      const editBtn = e.target.closest('[data-edit]');
+      if (editBtn) { openProductModal(editBtn.dataset.edit); return; }
+
+      const stepBtn = e.target.closest('[data-step]');
+      if (stepBtn) {
+        const p = state.products.find((x) => x.id === stepBtn.dataset.pid);
+        if (!p) return;
+        const delta = parseFloat(stepBtn.dataset.step) || 0;
+        p.qtyCartons = Math.max(0, Number((p.qtyCartons + delta).toFixed(1)));
+        saveState();
+        renderAll();
+      }
+    });
+
+    $('#invSearch').addEventListener('input', renderInventory);
+    $('#invFilterCategory').addEventListener('change', renderInventory);
+
+    // Reconciliation events
+    $('#btnRecCameraScan').addEventListener('click', () => openScanner(focusRecByCode));
+    $('#recScanInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        focusRecByCode(e.target.value);
+        e.target.value = '';
+      }
+    });
     $('#recOnlyDiffs').addEventListener('change', renderReconciliation);
 
     $('#recTbody').addEventListener('input', (e) => {
       const pid = e.target.dataset.pid;
-      const field = e.target.dataset.recField;
+      const field = e.target.dataset.rec;
       if (!pid || !field) return;
-      if (!recDraft[pid]) recDraft[pid] = { cartons: '', singles: '', reason: '', note: '' };
+      if (!recDraft[pid]) recDraft[pid] = { actual: '', note: '' };
       recDraft[pid][field] = e.target.value;
-      // Update KPIs & row without losing focus on active input
-      if (field === 'cartons' || field === 'singles') {
-        const row = e.target.closest('tr');
+      if (field === 'actual') {
         const p = state.products.find((x) => x.id === pid);
-        if (row && p) {
-          const res = calcRowDiff(p, recDraft[pid]);
-          row.className = !res.counted ? '' : res.diffCartons < -0.001 ? 'row-diff-neg' : res.diffCartons > 0.001 ? 'row-diff-pos' : '';
-          row.children[4].innerHTML = !res.counted
-            ? '—'
-            : Math.abs(res.diffCartons) < 0.001
-              ? '<span class="chip ok">תואם</span>'
-              : `<strong class="num" style="color:${res.diffCartons < 0 ? 'var(--crit)' : 'var(--ok)'}">${res.diffCartons > 0 ? '+' : ''}${fmtNum(res.diffCartons, 2)}</strong>`;
-          row.children[5].innerHTML = !res.counted || Math.abs(res.diffCartons) < 0.001
-            ? '—'
-            : `<strong class="num" style="color:${res.diffValue < 0 ? 'var(--crit)' : 'var(--ok)'}">${res.diffValue > 0 ? '+' : ''}${fmtMoney(res.diffValue)}</strong>`;
+        const row = e.target.closest('tr');
+        if (p && row) {
+          const r = rowDiff(p, recDraft[pid]);
+          row.className = !r.counted ? '' : r.diff < -0.01 ? 'row-diff-neg' : r.diff > 0.01 ? 'row-diff-pos' : '';
+          row.children[3].innerHTML = !r.counted ? '—' : Math.abs(r.diff) < 0.01 ? '<span class="chip ok">תואם</span>' : `<strong style="color:${r.diff < 0 ? 'var(--crit)' : 'var(--ok)'}">${r.diff > 0 ? '+' : ''}${fmtNum(r.diff, 1)}</strong>`;
+          row.children[4].innerHTML = !r.counted || Math.abs(r.diff) < 0.01 ? '—' : `<strong style="color:${r.val < 0 ? 'var(--crit)' : 'var(--ok)'}">${r.val > 0 ? '+' : ''}${fmtMoney(r.val)}</strong>`;
         }
-        updateRecKpisOnly();
+        recalcRecSummaryLive();
       }
     });
 
-    $('#recTbody').addEventListener('change', (e) => {
-      const pid = e.target.dataset.pid;
-      const field = e.target.dataset.recField;
-      if (!pid || !field) return;
-      if (!recDraft[pid]) recDraft[pid] = { cartons: '', singles: '', reason: '', note: '' };
-      recDraft[pid][field] = e.target.value;
+    $('#btnRecMatchAll').addEventListener('click', () => {
+      state.products.forEach((p) => { recDraft[p.id] = { actual: String(p.qtyCartons), note: recDraft[p.id]?.note || '' }; });
+      renderReconciliation();
+      showToast('כל המוצרים סומנו כתואמים');
+    });
+    $('#btnRecReset').addEventListener('click', () => { recDraft = {}; renderReconciliation(); });
+    $('#btnRecPrint').addEventListener('click', printReconciliationPdf);
+    $('#btnRecCommit').addEventListener('click', () => {
+      const counted = state.products.filter((p) => rowDiff(p, recDraft[p.id]).counted);
+      if (!counted.length) { showToast('לא הוזנה כמות באף מוצר'); return; }
+      let diffs = 0, netVal = 0;
+      counted.forEach((p) => {
+        const r = rowDiff(p, recDraft[p.id]);
+        if (Math.abs(r.diff) >= 0.01) { diffs++; netVal += r.val; }
+      });
+      if (!confirm(`לאשר ספירה (${counted.length} מוצרים, ${diffs} פערים, פער נטו ${fmtMoney(netVal)}) ולעדכן מלאי?`)) return;
+      counted.forEach((p) => {
+        const r = rowDiff(p, recDraft[p.id]);
+        p.qtyCartons = r.actual;
+      });
+      state.reconciliations.unshift({
+        id: uid('rec'),
+        date: $('#recDate').value || todayStr(),
+        counter: ($('#recCounter').value || 'זוהיר').trim(),
+        counted: counted.length,
+        diffs,
+        netVal: Number(netVal.toFixed(2))
+      });
+      recDraft = {};
+      saveState();
+      renderAll();
+      showToast('המלאי עודכן לפי הספירה!');
     });
 
-    $('#recBarcode').addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const q = e.target.value.trim().toLowerCase();
-      if (!q) return;
-      const list = getRecProducts();
-      const found = list.find((p) => (p.barcode && p.barcode.toLowerCase() === q) || (p.sku && p.sku.toLowerCase() === q) || p.name.toLowerCase().includes(q));
-      if (!found) {
-        showToast(`לא נמצא מוצר תואם ל-"${e.target.value.trim()}"`);
-        return;
-      }
-      const row = document.querySelector(`[data-rec-row="${found.id}"]`);
-      if (row) {
-        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        row.classList.remove('row-flash');
-        void row.offsetWidth;
-        row.classList.add('row-flash');
-        const inp = row.querySelector('[data-rec-field="cartons"]');
-        if (inp) { inp.focus(); inp.select(); }
-      }
+    // Pricelist & Calculator
+    ['#plTier', '#plVat', '#plDiscount'].forEach((s) => {
+      $(s).addEventListener('input', renderPricelist);
+      $(s).addEventListener('change', renderPricelist);
+    });
+    $('#calcForm').addEventListener('input', renderCalculator);
+    $('#btnPrintPricelist').addEventListener('click', printPricelistPdf);
+    $('#btnCopyWhatsapp').addEventListener('click', () => {
+      const rows = getPricelistRows();
+      const tier = $('#plTier').value === 'wholesale' ? 'מחירון מחסנים' : 'מחירון חנויות';
+      const vat = $('#plVat').value === 'incl' ? 'כולל מע"מ' : 'לפני מע"מ';
+      const lines = [`*זוליזאד יבוא ושיווק בע"מ — ${tier}* (${vat})`, ''];
+      rows.forEach((r) => lines.push(`• *${r.name}* — ${r.unit.toFixed(2)} ₪ ליח' (${r.carton.toFixed(2)} ₪ לקרטון של ${r.unitsPerCarton})`));
+      lines.push('', 'להזמנות: זוהיר 0554600666 | עלי 0554423666');
+      navigator.clipboard.writeText(lines.join('\n')).then(
+        () => showToast('המחירון הועתק לוואטסאפ'),
+        () => showToast('לא ניתן להעתיק בדפדפן זה')
+      );
+    });
+
+    // Export CSV / Backup / Restore / Theme
+    $('#btnExportCsv').addEventListener('click', () => {
+      const lines = ['ברקוד,שם מוצר,קטגוריה,ספק,כמות קרטונים,יחידות בקרטון,עלות יחידה,מחיר מחסן,מחיר חנות,תוקף'];
+      state.products.forEach((p) => {
+        const row = [p.barcode, p.name, p.category, p.supplier, p.qtyCartons, p.unitsPerCarton, p.costUnit, p.priceWholesale, p.priceStore, p.expiry]
+          .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+        lines.push(row);
+      });
+      downloadFile(`zulizad-inventory-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+      showToast('קובץ אקסל (CSV) נשמר');
+    });
+
+    $('#btnExportBackup').addEventListener('click', () => {
+      downloadFile(`zulizad-backup-${todayStr()}.json`, JSON.stringify(state), 'application/json');
+      showToast('גיבוי נשמר למכשיר');
+    });
+    $('#btnRestoreBackup').addEventListener('click', () => $('#fileRestore').click());
+    $('#fileRestore').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(String(r.result));
+          if (!Array.isArray(parsed.products)) throw new Error();
+          state = { products: parsed.products, reconciliations: parsed.reconciliations || [] };
+          saveState();
+          renderAll();
+          showToast('הגיבוי שוחזר בהצלחה');
+        } catch { showToast('קובץ גיבוי לא תקין'); }
+      };
+      r.readAsText(file);
       e.target.value = '';
     });
 
-    $('#btnRecFillMatch').addEventListener('click', () => {
-      getRecProducts().forEach((p) => {
-        recDraft[p.id] = {
-          cartons: String(p.qtyCartons),
-          singles: '0',
-          reason: '',
-          note: recDraft[p.id]?.note || ''
-        };
-      });
-      renderReconciliation();
-      showToast('כל השורות סומנו כתואמות למלאי המערכת');
+    $('#btnTheme').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('zulizad_theme', next);
     });
-
-    $('#btnRecReset').addEventListener('click', () => {
-      recDraft = {};
-      renderReconciliation();
-      showToast('שדות הספירה אופסו');
-    });
-
-    $('#btnRecCommit').addEventListener('click', commitReconciliation);
-    $('#btnRecPrint').addEventListener('click', () => printReconciliationPdf(null));
-
-    // Movements form
-    $('#movType').addEventListener('change', () => {
-      const t = $('#movType').value;
-      $('#movTargetWarehouseWrap').hidden = t !== 'transfer';
-      $('#movPriceWrap').hidden = t === 'transfer' || t === 'waste';
-      $('#movPriceLabel').textContent = t === 'out' ? 'מחיר מכירה ליחידה (₪ לפני מע"מ)' : 'עלות ליחידה (₪ לפני מע"מ)';
-    });
-
-    $('#movementForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const type = $('#movType').value;
-      const pid = $('#movProduct').value;
-      const qty = parseFloat($('#movQty').value) || 0;
-      const unitPriceInput = parseFloat($('#movUnitPrice').value);
-      const ref = $('#movRef').value.trim();
-      const date = $('#movDate').value || todayStr();
-
-      const prod = state.products.find((p) => p.id === pid);
-      if (!prod || qty <= 0) {
-        showToast('נא לבחור מוצר ולהזין כמות תקינה');
-        return;
-      }
-
-      if (type === 'in') {
-        const unitCost = !Number.isNaN(unitPriceInput) && unitPriceInput > 0 ? unitPriceInput : prod.costUnit;
-        // Weighted average cost update when new cost provided
-        if (!Number.isNaN(unitPriceInput) && unitPriceInput > 0) {
-          const oldVal = prod.qtyCartons * prod.unitsPerCarton * prod.costUnit;
-          const newVal = qty * prod.unitsPerCarton * unitPriceInput;
-          const totalUnits = (prod.qtyCartons + qty) * prod.unitsPerCarton;
-          if (totalUnits > 0) prod.costUnit = Number(((oldVal + newVal) / totalUnits).toFixed(2));
-        }
-        prod.qtyCartons = Number((prod.qtyCartons + qty).toFixed(2));
-        state.movements.unshift({
-          id: uid('mov'), date, type: 'in', productId: prod.id, productName: prod.name,
-          warehouse: prod.warehouse, deltaCartons: qty, valueIls: qty * prod.unitsPerCarton * unitCost, ref: ref || 'כניסת סחורה'
-        });
-      } else if (type === 'out' || type === 'waste') {
-        const salePrice = type === 'out'
-          ? (!Number.isNaN(unitPriceInput) && unitPriceInput > 0 ? unitPriceInput : prod.priceStore)
-          : prod.costUnit;
-        prod.qtyCartons = Math.max(0, Number((prod.qtyCartons - qty).toFixed(2)));
-        state.movements.unshift({
-          id: uid('mov'), date, type, productId: prod.id, productName: prod.name,
-          warehouse: prod.warehouse, deltaCartons: -qty, valueIls: qty * prod.unitsPerCarton * salePrice, ref: ref || (type === 'out' ? 'מכירה' : 'פחת / דוגמאות')
-        });
-      } else if (type === 'transfer') {
-        const targetWh = $('#movTargetWarehouse').value;
-        if (targetWh === prod.warehouse) {
-          showToast('מחסן היעד זהה למחסן המקור');
-          return;
-        }
-        prod.qtyCartons = Math.max(0, Number((prod.qtyCartons - qty).toFixed(2)));
-        let dest = state.products.find((x) => x.warehouse === targetWh && ((prod.barcode && x.barcode === prod.barcode) || x.name === prod.name));
-        if (dest) {
-          dest.qtyCartons = Number((dest.qtyCartons + qty).toFixed(2));
-        } else {
-          dest = { ...prod, id: uid('p'), warehouse: targetWh, qtyCartons: qty };
-          state.products.unshift(dest);
-        }
-        state.movements.unshift({
-          id: uid('mov'), date, type: 'transfer', productId: prod.id, productName: prod.name,
-          warehouse: prod.warehouse, deltaCartons: -qty, valueIls: qty * prod.unitsPerCarton * prod.costUnit,
-          ref: `העברה אל ${whName(targetWh)}${ref ? ' · ' + ref : ''}`
-        });
-      }
-
-      state.isSample = false;
-      saveState();
-      renderAll();
-      $('#movQty').value = '';
-      $('#movUnitPrice').value = '';
-      $('#movRef').value = '';
-      showToast('התנועה נרשמה והמלאי עודכן');
-    });
-
-    $('#movFilterType').addEventListener('change', renderMovements);
-    $('#btnExportMovCsv').addEventListener('click', exportMovementsCsv);
-
-    // Landed Cost Calculator
-    $('#landedForm').addEventListener('input', () => {
-      $('#lcDutyPct').disabled = $('#lcEur1').checked;
-      $('#lcRate').disabled = $('#lcCurrency').value === 'ILS';
-      if ($('#lcCurrency').value === 'ILS') $('#lcRate').value = '1';
-      renderLandedCalc();
-    });
-
-    $('#lcProduct').addEventListener('change', () => {
-      const p = state.products.find((x) => x.id === $('#lcProduct').value);
-      if (p) {
-        $('#lcUnitsPerCarton').value = p.unitsPerCarton;
-        if (p.shelfPrice > 0) $('#lcShelfPrice').value = p.shelfPrice;
-        renderLandedCalc();
-      }
-    });
-
-    $('#btnApplyLanded').addEventListener('click', () => {
-      const pid = $('#lcProduct').value;
-      if (!pid) {
-        showToast('בחר מוצר מהרשימה למעלה כדי לעדכן בו את העלות והמחירים');
-        return;
-      }
-      const p = state.products.find((x) => x.id === pid);
-      if (!p) return;
-      const r = computeLanded();
-      p.costUnit = Number(r.costPerUnit.toFixed(2));
-      p.priceWholesale = Number(r.suggestedWholesale.toFixed(2));
-      p.priceStore = Number(r.suggestedStore.toFixed(2));
-      if (r.shelfPrice > 0) p.shelfPrice = r.shelfPrice;
-      state.isSample = false;
-      saveState();
-      renderAll();
-      showToast(`עלות ומחירי "${p.name}" עודכנו בהצלחה`);
-    });
-
-    // Pricelist controls
-    ['#plTier', '#plVat', '#plCategory', '#plDiscount'].forEach((sel) => {
-      $(sel).addEventListener('input', renderPricelist);
-      $(sel).addEventListener('change', renderPricelist);
-    });
-
-    $('#btnPrintPricelist').addEventListener('click', printPricelistPdf);
-    $('#btnExportPricelistCsv').addEventListener('click', exportPricelistCsv);
-
-    $('#btnCopyWhatsapp').addEventListener('click', () => {
-      const rows = getPricelistRows();
-      const tierLabel = $('#plTier').value === 'wholesale' ? 'מחירון מחסנים' : 'מחירון חנויות';
-      const vatLabel = $('#plVat').value === 'incl' ? 'כולל מע"מ' : 'לפני מע"מ';
-      const lines = [
-        `*זוליזאד יבוא ושיווק בע"מ — ${tierLabel}*`,
-        `(${vatLabel} | נכון לתאריך ${todayStr()})`,
-        ''
-      ];
-      rows.forEach((r) => {
-        lines.push(`• *${r.name}* — ${r.unitPrice.toFixed(2)} ₪ ליח' (${r.cartonPrice.toFixed(2)} ₪ לקרטון של ${r.unitsPerCarton})`);
-      });
-      lines.push('', 'להזמנות: זוהיר 0554600666 | עלי 0554423666');
-      navigator.clipboard.writeText(lines.join('\n')).then(
-        () => showToast('המחירון הועתק — מוכן להדבקה בוואטסאפ!'),
-        () => showToast('לא ניתן להעתיק אוטומטית בדפדפן זה')
-      );
-    });
-  }
-
-  function updateRecKpisOnly() {
-    const list = getRecProducts();
-    let countedTotal = 0, diffItemsCount = 0, surplusVal = 0, shortageVal = 0;
-    list.forEach((p) => {
-      const res = calcRowDiff(p, recDraft[p.id]);
-      if (res.counted) countedTotal++;
-      if (res.counted && Math.abs(res.diffCartons) >= 0.001) {
-        diffItemsCount++;
-        if (res.diffValue > 0) surplusVal += res.diffValue;
-        else shortageVal += res.diffValue;
-      }
-    });
-    const netVal = surplusVal + shortageVal;
-    $('#recKpis').innerHTML = `
-      <div class="kpi lead"><small>התקדמות ספירה</small><strong>${countedTotal} / ${list.length}</strong><span class="sub">פריטים שנספרו בסבב הנוכחי</span></div>
-      <div class="kpi ${diffItemsCount > 0 ? 'warn' : 'ok'}"><small>פריטים עם פער</small><strong>${diffItemsCount}</strong><span class="sub">עודף או חוסר מול המערכת</span></div>
-      <div class="kpi ok"><small>סה"כ עודפים (עלות)</small><strong>+${fmtMoney(surplusVal)}</strong><span class="sub">מעל מלאי המערכת</span></div>
-      <div class="kpi ${shortageVal < 0 ? 'crit' : ''}"><small>סה"כ חוסרים (עלות)</small><strong>${fmtMoney(shortageVal)}</strong><span class="sub">מתחת למלאי המערכת</span></div>
-      <div class="kpi ${netVal < 0 ? 'crit' : netVal > 0 ? 'ok' : ''}"><small>פער נטו בש"ח</small><strong>${netVal > 0 ? '+' : ''}${fmtMoney(netVal)}</strong><span class="sub">לפני מע"מ</span></div>
-    `;
-    const badge = $('#badgeDiffs');
-    badge.textContent = diffItemsCount;
-    badge.hidden = diffItemsCount === 0;
   }
 
   // Init
   const savedTheme = localStorage.getItem('zulizad_theme');
   if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
-  initSelects();
+  $('#recDate').value = todayStr();
   bindEvents();
-  $('#lcDutyPct').disabled = $('#lcEur1').checked;
   renderAll();
 })();
