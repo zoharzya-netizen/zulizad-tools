@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>זוליזאד — התאמות מלאי ומחירון</title>
+  <meta name="theme-color" content="#0c2d3e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="מלאי זוליזאד">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="cmd no-print">
+    <div class="wrap cmd-row">
+      <div class="brand">
+        <img src="icon.svg" alt="לוגו זוליזאד" class="brand-logo">
+        <div>
+          <h1>התאמות מלאי ומחירון</h1>
+          <p>זוליזאד יבוא ושיווק בע"מ &middot; ח.פ 517416806 &middot; יבואן 19188</p>
+        </div>
+      </div>
+      <div class="cmd-actions">
+        <button class="btn sand" id="btnAddProduct" type="button">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          מוצר חדש
+        </button>
+        <button class="btn ghost" id="btnImportCsv" type="button" title="ייבוא מוצרים מקובץ CSV">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          ייבוא CSV
+        </button>
+        <button class="btn ghost" id="btnExportBackup" type="button" title="שמירת גיבוי מלא למחשב">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          גיבוי
+        </button>
+        <button class="btn ghost" id="btnRestoreBackup" type="button" title="שחזור מקובץ גיבוי JSON">
+          שחזור
+        </button>
+        <button class="btn ghost icon-only" id="btnTheme" type="button" aria-label="החלפת מצב תצוגה" title="מצב בהיר / כהה">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <input type="file" id="fileRestore" accept="application/json,.json" hidden>
+        <input type="file" id="fileImportCsv" accept=".csv,text/csv" hidden>
+      </div>
+    </div>
+    <div class="wrap status-strip">
+      <span id="saveIndicator">נשמר מקומית בדפדפן</span>
+      <span id="sampleBanner" class="sample-pill" hidden>
+        מוצגים נתוני הדגמה (מחירים להמחשה בלבד)
+        <button type="button" id="btnClearSample" class="link-btn">נקה והתחל מאפס</button>
+      </span>
+    </div>
+  </header>
+
+  <nav class="tabs no-print" aria-label="ניווט ראשי">
+    <div class="wrap tabs-row" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-tab="overview" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        סקירה ובקרה
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="inventory" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>
+        מלאי וקטלוג
+        <span class="badge" id="badgeProducts">0</span>
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="reconcile" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        התאמת מלאי (ספירה)
+        <span class="badge warn" id="badgeDiffs" hidden>0</span>
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="movements" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+        כניסות ויציאות
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="pricing" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        מחירון ועלות נחיתה
+      </button>
+    </div>
+  </nav>
+
+  <main class="wrap main-view">
+    <!-- TAB 1: OVERVIEW -->
+    <section class="panel" id="panel-overview" role="tabpanel">
+      <div class="kpi-strip" id="overviewKpis"></div>
+
+      <div class="split-grid">
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>פילוח מלאי לפי מחסן</h2>
+              <p class="lede">שווי מלאי, קרטונים, משטחים ואומדן אחסנה חודשי (ט.ל טורי: 9 ₪ + מע"מ למשטח/יום)</p>
+            </div>
+          </div>
+          <div id="warehouseBreakdown"></div>
+        </div>
+
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>שווי מלאי לפי קטגוריה</h2>
+              <p class="lede">לפי עלות נחיתה ללא מע"מ</p>
+            </div>
+          </div>
+          <div id="categoryChart" class="hbar-list"></div>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>התראות פעולה</h2>
+              <p class="lede">מלאי נמוך, תוקף קרוב (&lt;90 יום), רווחיות מתחת ל-15% ותוויות ממתינות</p>
+            </div>
+          </div>
+          <div id="alertsList"></div>
+        </div>
+
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>התאמות מלאי אחרונות</h2>
+              <p class="lede">ספירות שאושרו ונשמרו בהיסטוריה</p>
+            </div>
+            <button class="btn sm" type="button" data-go="reconcile">פתח ספירה חדשה</button>
+          </div>
+          <div id="recentReconciliations"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INVENTORY -->
+    <section class="panel" id="panel-inventory" role="tabpanel" hidden>
+      <div class="toolbar box">
+        <div class="toolbar-row">
+          <div class="search-box">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" id="invSearch" placeholder="חיפוש לפי שם מוצר, ברקוד, מק&quot;ט או ספק...">
+          </div>
+          <select id="invFilterWarehouse" aria-label="סינון לפי מחסן">
+            <option value="">כל המחסנים</option>
+          </select>
+          <select id="invFilterCategory" aria-label="סינון לפי קטגוריה">
+            <option value="">כל הקטגוריות</option>
+          </select>
+          <select id="invFilterStatus" aria-label="סינון לפי סטטוס">
+            <option value="">כל הסטטוסים</option>
+            <option value="low">מלאי נמוך / אזל</option>
+            <option value="expiry">תוקף קרוב (&lt;90 יום)</option>
+            <option value="margin">רווחיות נמוכה (&lt;15%)</option>
+            <option value="label">ממתין לתווית עברית</option>
+          </select>
+          <button class="btn" id="btnExportInvCsv" type="button">ייצוא Excel (CSV)</button>
+        </div>
+      </div>
+
+      <div class="box table-box">
+        <div class="scroll">
+          <table class="data-table" id="inventoryTable">
+            <thead>
+              <tr>
+                <th class="sort" data-sort="name">מוצר / מק"ט</th>
+                <th class="sort" data-sort="warehouse">מחסן</th>
+                <th class="sort num-col" data-sort="qtyCartons">מלאי (קרטונים)</th>
+                <th class="num-col">יחידות / משטחים</th>
+                <th class="sort num-col" data-sort="costUnit">עלות יח' (₪)</th>
+                <th class="sort num-col" data-sort="priceWholesale">מחיר מחסן</th>
+                <th class="sort num-col" data-sort="priceStore">מחיר חנות</th>
+                <th class="sort num-col" data-sort="marginPct">רווח גולמי</th>
+                <th class="sort" data-sort="expiry">תוקף</th>
+                <th>סטטוס</th>
+                <th class="actions-col">פעולות</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTbody"></tbody>
+            <tfoot id="inventoryTfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RECONCILIATION -->
+    <section class="panel" id="panel-reconcile" role="tabpanel" hidden>
+      <div class="box rec-header">
+        <div class="rec-meta-grid">
+          <div class="field">
+            <label for="recWarehouse">מחסן לספירה</label>
+            <select id="recWarehouse"></select>
+          </div>
+          <div class="field">
+            <label for="recCounter">שם הסופר</label>
+            <input type="text" id="recCounter" placeholder="למשל: חוסיין / עלי / זוהיר" value="זוהיר">
+          </div>
+          <div class="field">
+            <label for="recDate">תאריך ספירה</label>
+            <input type="date" id="recDate">
+          </div>
+          <div class="field barcode-field">
+            <label for="recBarcode">סריקת ברקוד או חיפוש מהיר</label>
+            <input type="text" id="recBarcode" placeholder="סרוק ברקוד ולחץ Enter...">
+          </div>
+        </div>
+        <div class="rec-actions">
+          <button class="btn" id="btnRecFillMatch" type="button">סמן הכל כתואם למערכת</button>
+          <button class="btn" id="btnRecReset" type="button">אפס שדות ספירה</button>
+          <button class="btn" id="btnRecPrint" type="button">הדפסת דוח התאמה (PDF)</button>
+          <button class="btn primary" id="btnRecCommit" type="button">אשר התאמה ועדכן מלאי</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip" id="recKpis"></div>
+
+      <div class="box table-box">
+        <div class="box-head">
+          <div>
+            <h2>טבלת התאמת מלאי — מערכת מול ספירה בפועל</h2>
+            <p class="lede">הזן כמות שנספרה בפועל (קרטונים ויחידות בודדות). שורות עם פער מודגשות אוטומטית עם שווי הפער בש"ח.</p>
+          </div>
+          <label class="toggle-inline">
+            <input type="checkbox" id="recOnlyDiffs">
+            הצג רק שורות עם פער
+          </label>
+        </div>
+        <div class="scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>מוצר / ברקוד</th>
+                <th class="num-col">מלאי מערכת (קרט')</th>
+                <th class="num-col">נספר בפועל (קרט')</th>
+                <th class="num-col">יח' בודדות</th>
+                <th class="num-col">פער (קרט')</th>
+                <th class="num-col">שווי פער (₪)</th>
+                <th>סיבת פער</th>
+                <th>הערה</th>
+              </tr>
+            </thead>
+            <tbody id="recTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="box-head">
+          <div>
+            <h2>היסטוריית ספירות והתאמות שאושרו</h2>
+            <p class="lede">תיעוד מלא של כל ספירה, פערים ושווי התאמה לביקורת ורואה חשבון</p>
+          </div>
+        </div>
+        <div id="recHistoryContainer"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MOVEMENTS -->
+    <section class="panel" id="panel-movements" role="tabpanel" hidden>
+      <div class="box">
+        <div class="box-head">
+          <div>
+            <h2>רישום תנועת מלאי חדשה</h2>
+            <p class="lede">כניסת משלוח יבוא/מקומי, יציאה למכירה, העברה בין מחסנים או פחת</p>
+          </div>
+        </div>
+        <form id="movementForm" class="form-grid">
+          <div class="field">
+            <label for="movType">סוג תנועה</label>
+            <select id="movType" required>
+              <option value="in">כניסת סחורה (יבוא / רכש)</option>
+              <option value="out">יציאת סחורה (מכירה / הפצה)</option>
+              <option value="transfer">העברה בין מחסנים</option>
+              <option value="waste">פחת / השמדה / דוגמאות</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="movProduct">מוצר</label>
+            <select id="movProduct" required></select>
+          </div>
+          <div class="field">
+            <label for="movQty">כמות (קרטונים)</label>
+            <input type="number" id="movQty" min="0.01" step="0.01" required placeholder="0">
+          </div>
+          <div class="field" id="movTargetWarehouseWrap" hidden>
+            <label for="movTargetWarehouse">מחסן יעד</label>
+            <select id="movTargetWarehouse"></select>
+          </div>
+          <div class="field" id="movPriceWrap">
+            <label for="movUnitPrice" id="movPriceLabel">עלות ליחידה (₪ לפני מע"מ)</label>
+            <input type="number" id="movUnitPrice" min="0" step="0.01" placeholder="אופציונלי">
+          </div>
+          <div class="field">
+            <label for="movRef">אסמכתא (חשבונית / מכולה / לקוח)</label>
+            <input type="text" id="movRef" placeholder="למשל: מכולה #1 / מינימרקט אלנור">
+          </div>
+          <div class="field">
+            <label for="movDate">תאריך</label>
+            <input type="date" id="movDate" required>
+          </div>
+          <div class="field form-submit">
+            <button class="btn primary" type="submit">רשום תנועה ועדכן מלאי</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="box table-box">
+        <div class="box-head">
+          <div>
+            <h2>יומן תנועות מלאי</h2>
+            <p class="lede">כל הכניסות, היציאות, ההעברות והתאמות הספירה</p>
+          </div>
+          <div class="inline-controls">
+            <select id="movFilterType" aria-label="סינון לפי סוג תנועה">
+              <option value="">כל התנועות</option>
+              <option value="in">כניסות</option>
+              <option value="out">יציאות</option>
+              <option value="transfer">העברות</option>
+              <option value="reconcile">התאמות ספירה</option>
+              <option value="waste">פחת / דוגמאות</option>
+            </select>
+            <button class="btn sm" id="btnExportMovCsv" type="button">ייצוא יומן CSV</button>
+          </div>
+        </div>
+        <div class="scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>תאריך</th>
+                <th>סוג</th>
+                <th>מוצר</th>
+                <th>מחסן</th>
+                <th class="num-col">שינוי (קרט')</th>
+                <th class="num-col">שווי (₪)</th>
+                <th>אסמכתא / הערה</th>
+              </tr>
+            </thead>
+            <tbody id="movementsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: PRICING & LANDED COST -->
+    <section class="panel" id="panel-pricing" role="tabpanel" hidden>
+      <div class="split-grid pricing-layout">
+        <!-- Landed Cost Calculator -->
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>מחשבון עלות נחיתה (Landed Cost) — יבוא זוליזאד</h2>
+              <p class="lede">חישוב מדויק כולל שער מכס (+0.5%), CIF, מכס/EUR.1, מע"מ תשומות (18%) ובדיקת כדאיות מול מדף בישראל</p>
+            </div>
+          </div>
+
+          <form id="landedForm" class="calc-grid">
+            <div class="field span-2">
+              <label for="lcProduct">שיוך למוצר קיים (אופציונלי — לעדכון ישיר)</label>
+              <select id="lcProduct">
+                <option value="">— חישוב חדש / לא משויך —</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="lcCurrency">מטבע ספק</label>
+              <select id="lcCurrency">
+                <option value="EUR">אירו (EUR €)</option>
+                <option value="USD">דולר (USD $)</option>
+                <option value="PLN">זלוטי פולני (PLN)</option>
+                <option value="ILS">שקל (ILS ₪)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="lcRate">שער יציג בנק ישראל</label>
+              <input type="number" id="lcRate" step="0.0001" min="0.01" value="3.95" required>
+            </div>
+            <div class="field">
+              <label for="lcFobUnit">מחיר ספק ליחידה (במט"ח)</label>
+              <input type="number" id="lcFobUnit" step="0.001" min="0" value="0.65" required>
+            </div>
+            <div class="field">
+              <label for="lcUnitsPerCarton">יחידות בקרטון</label>
+              <input type="number" id="lcUnitsPerCarton" min="1" step="1" value="24" required>
+            </div>
+            <div class="field">
+              <label for="lcCartons">כמות קרטונים במשלוח</label>
+              <input type="number" id="lcCartons" min="1" step="1" value="500" required>
+            </div>
+            <div class="field">
+              <label for="lcFreight">הובלה בינלאומית + ביטוח (במט"ח)</label>
+              <input type="number" id="lcFreight" step="1" min="0" value="1850">
+            </div>
+            <div class="field">
+              <label for="lcDutyPct">שיעור מכס (%)</label>
+              <input type="number" id="lcDutyPct" step="0.1" min="0" value="0">
+            </div>
+            <div class="field checkbox-field">
+              <label class="toggle-inline">
+                <input type="checkbox" id="lcEur1" checked>
+                EUR.1 / הצהרת מקור (פטור מכס 0%)
+              </label>
+            </div>
+            <div class="field">
+              <label for="lcLocalCosts">נמל, עמיל מכס, משרד הבריאות והובלה (₪)</label>
+              <input type="number" id="lcLocalCosts" step="10" min="0" value="4800">
+            </div>
+            <div class="field">
+              <label for="lcLabelCost">מדבקות בעברית + הדבקה + אחסנה (₪)</label>
+              <input type="number" id="lcLabelCost" step="10" min="0" value="1800">
+            </div>
+            <div class="field">
+              <label for="lcShelfPrice">מחיר מדף ממוצע בישראל (₪ כולל מע"מ)</label>
+              <input type="number" id="lcShelfPrice" step="0.1" min="0" value="7.90">
+            </div>
+            <div class="field">
+              <label for="lcTargetMargin">יעד רווח גולמי לחנות (%)</label>
+              <input type="number" id="lcTargetMargin" step="1" min="1" max="80" value="22">
+            </div>
+          </form>
+
+          <div class="calc-result" id="landedResult"></div>
+
+          <div class="calc-actions">
+            <button class="btn primary" id="btnApplyLanded" type="button">עדכן עלות ומחירים במוצר הנבחר</button>
+          </div>
+        </div>
+
+        <!-- Price List Generator -->
+        <div class="box">
+          <div class="box-head">
+            <div>
+              <h2>מחירון הפצה ללקוחות (PDF / וואטסאפ)</h2>
+              <p class="lede">הפקת מחירון נקי וייצוגי של זוליזאד למחסנים או לחנויות</p>
+            </div>
+          </div>
+
+          <div class="pricelist-controls">
+            <div class="field">
+              <label for="plTier">רמת מחיר</label>
+              <select id="plTier">
+                <option value="wholesale">מחירון מחסנים / סיטונאי</option>
+                <option value="store">מחירון חנויות / מינימרקטים</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="plVat">תצוגת מע"מ (18%)</label>
+              <select id="plVat">
+                <option value="excl">לפני מע"מ</option>
+                <option value="incl">כולל מע"מ (18%)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="plCategory">קטגוריה</label>
+              <select id="plCategory">
+                <option value="">כל הקטגוריות</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="plDiscount">הנחה גורפת ללקוח (%)</label>
+              <input type="number" id="plDiscount" min="0" max="50" step="0.5" value="0">
+            </div>
+          </div>
+
+          <div class="pl-btn-row">
+            <button class="btn primary" id="btnPrintPricelist" type="button">הדפסת מחירון PDF</button>
+            <button class="btn wa" id="btnCopyWhatsapp" type="button">העתק מחירון לוואטסאפ</button>
+            <button class="btn" id="btnExportPricelistCsv" type="button">ייצוא מחירון CSV</button>
+          </div>
+
+          <div class="scroll pl-preview-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>מוצר</th>
+                  <th>יח' בקרטון</th>
+                  <th class="num-col">מחיר ליחידה</th>
+                  <th class="num-col">מחיר לקרטון</th>
+                  <th class="num-col">זמינות</th>
+                </tr>
+              </thead>
+              <tbody id="pricelistTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PRINT AREA (Dynamic formal PDF report for Pricelist or Reconciliation) -->
+  <section class="print-sheet" id="printSheet" aria-hidden="true"></section>
+
+  <!-- PRODUCT MODAL -->
+  <dialog id="productDialog" class="modal">
+    <form method="dialog" id="productForm" class="modal-card">
+      <div class="modal-head">
+        <h2 id="productModalTitle">מוצר חדש</h2>
+        <button type="button" class="btn ghost icon-only" id="btnCloseProductModal" aria-label="סגירה">&times;</button>
+      </div>
+      <div class="modal-body form-grid">
+        <input type="hidden" id="pId">
+        <div class="field span-2">
+          <label for="pName">שם המוצר *</label>
+          <input type="text" id="pName" required placeholder="למשל: חטיף תפוחי אדמה בטעם שמנת בצל 165 ג'">
+        </div>
+        <div class="field">
+          <label for="pSku">מק"ט</label>
+          <input type="text" id="pSku" placeholder="ZZ-101">
+        </div>
+        <div class="field">
+          <label for="pBarcode">ברקוד (EAN)</label>
+          <input type="text" id="pBarcode" placeholder="5901234567890" dir="ltr">
+        </div>
+        <div class="field">
+          <label for="pCategory">קטגוריה</label>
+          <input type="text" id="pCategory" list="categoryOptions" placeholder="חטיפים">
+          <datalist id="categoryOptions">
+            <option value="חטיפים"></option>
+            <option value="משקאות"></option>
+            <option value="עוגיות ומתוקים"></option>
+            <option value="דגנים ופסטה"></option>
+            <option value="שימורים ויבשים"></option>
+            <option value="ניקיון וכביסה"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="pSupplier">ספק</label>
+          <input type="text" id="pSupplier" list="supplierOptions" placeholder="Lumar / Detki / מקומי">
+          <datalist id="supplierOptions">
+            <option value="Lumar (פולין)"></option>
+            <option value="Adikam (פולין)"></option>
+            <option value="Detki Keksz (הונגריה)"></option>
+            <option value="Martirelo (ספרד)"></option>
+            <option value="החזרות ויסוצקי"></option>
+            <option value="רכש מקומי"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="pWarehouse">מחסן</label>
+          <select id="pWarehouse"></select>
+        </div>
+        <div class="field">
+          <label for="pExpiry">תאריך תפוגה</label>
+          <input type="date" id="pExpiry">
+        </div>
+        <div class="field">
+          <label for="pUnitsPerCarton">יחידות בקרטון *</label>
+          <input type="number" id="pUnitsPerCarton" min="1" step="1" value="12" required>
+        </div>
+        <div class="field">
+          <label for="pCartonsPerPallet">קרטונים במשטח</label>
+          <input type="number" id="pCartonsPerPallet" min="1" step="1" value="40">
+        </div>
+        <div class="field">
+          <label for="pQtyCartons">מלאי נוכחי (קרטונים) *</label>
+          <input type="number" id="pQtyCartons" min="0" step="0.01" value="0" required>
+        </div>
+        <div class="field">
+          <label for="pMinCartons">מינימום להתראה (קרטונים)</label>
+          <input type="number" id="pMinCartons" min="0" step="1" value="10">
+        </div>
+        <div class="field">
+          <label for="pCostUnit">עלות נחיתה ליחידה (₪ לפני מע"מ) *</label>
+          <input type="number" id="pCostUnit" min="0" step="0.01" value="0" required>
+        </div>
+        <div class="field">
+          <label for="pPriceWholesale">מחיר למחסן/סיטונאי (₪ לפני מע"מ) *</label>
+          <input type="number" id="pPriceWholesale" min="0" step="0.01" value="0" required>
+        </div>
+        <div class="field">
+          <label for="pPriceStore">מחיר לחנות/מינימרקט (₪ לפני מע"מ) *</label>
+          <input type="number" id="pPriceStore" min="0" step="0.01" value="0" required>
+        </div>
+        <div class="field">
+          <label for="pShelfPrice">מחיר מדף מתחרה בישראל (₪ כולל מע"מ)</label>
+          <input type="number" id="pShelfPrice" min="0" step="0.01" value="0">
+        </div>
+        <div class="field">
+          <label for="pHalal">סטטוס חלאל</label>
+          <select id="pHalal">
+            <option value="certified">תעודת חלאל</option>
+            <option value="pork_free">ללא חזיר (בבדיקה)</option>
+            <option value="non_food">לא מזון (ניקיון)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pHebrewLabel">תווית בעברית</label>
+          <select id="pHebrewLabel">
+            <option value="ready">מודבק / מוכן</option>
+            <option value="pending">ממתין להדבקה (לא במילניום!)</option>
+            <option value="na">לא נדרש</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn danger" id="btnDeleteProduct" hidden>מחק מוצר</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn" id="btnCancelProduct">ביטול</button>
+        <button type="submit" class="btn primary">שמור מוצר</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
