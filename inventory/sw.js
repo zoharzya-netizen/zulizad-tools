@@ -1,4 +1,4 @@
-const CACHE = 'zulizad-inv-v1';
+const CACHE = 'zulizad-inv-v2';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './icon.svg', './icon-192.png', './manifest.json'];
 
 self.addEventListener('install', (e) => {
